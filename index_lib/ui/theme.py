@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import html
 import re
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
 
@@ -71,16 +72,19 @@ def register_plotly_template() -> None:
         color=TEXT,
         size=12,
     )
+    # Title and plot keep clear of the panel frame (drawn on the chart's
+    # outer edge by the stylesheet) instead of running into it.
     template.layout.title = dict(
         font=dict(family=DISPLAY_FONT, color=TEXT, size=18),
         x=0.0,
         xanchor="left",
+        pad=dict(l=22, t=6),
     )
     template.layout.colorway = list(SERIES_COLORS[:7])
     template.layout.xaxis = dict(gridcolor=GRID, zerolinecolor=BORDER, linecolor=BORDER)
     template.layout.yaxis = dict(gridcolor=GRID, zerolinecolor=BORDER, linecolor=BORDER)
     template.layout.legend = dict(bgcolor="rgba(0,0,0,0)", font=dict(color=MUTED))
-    template.layout.margin = dict(l=60, r=30, t=50, b=40)
+    template.layout.margin = dict(l=76, r=48, t=72, b=58)
     template.layout.hoverlabel = dict(bgcolor=PANEL, bordercolor=BORDER)
 
     pio.templates[PLOTLY_TEMPLATE] = template
@@ -125,6 +129,56 @@ def render_header() -> None:
     )
 
 
+#: Room between a chart and the panel frame the stylesheet draws round it.
+#: Set on the figure itself: Streamlit's chart theme replaces the Plotly
+#: template, so template margins never reach the page.
+CHART_MARGIN = dict(l=76, r=48, t=72, b=58)
+TITLE_PAD = dict(l=22, t=6)
+
+
+def plot(fig: go.Figure, **kwargs):
+    """
+    ``st.plotly_chart`` with breathing room inside the frame.
+
+    Margins a figure sets itself (a 3D surface, a title with a legend under
+    it) are kept; only the unset sides get the default.
+    """
+    margin = fig.layout.margin
+    fig.update_layout(
+        margin={
+            side: getattr(margin, side) if getattr(margin, side) is not None else value
+            for side, value in CHART_MARGIN.items()
+        },
+        title_pad=TITLE_PAD,
+    )
+    kwargs.setdefault("width", "stretch")
+    return st.plotly_chart(fig, **kwargs)
+
+
+@contextmanager
+def loading_zone(level: int, name: str):
+    """
+    A region that is covered by the loading triangle while a rerun redraws it.
+
+    Open one directly below a row of controls, so changing them hides only
+    what they drive. ``level`` is 1 under the sub-tabs, 2 under a view's own
+    controls, 3 under the controls inside a sub-view; each level reacts only to
+    its own content, so the control just used stays in sight.
+
+    The zone ends with a hidden marker: once this run has drawn it, the zone
+    is complete and the cover lifts, even while the rest of the script (other
+    tabs) is still running. See "Loading zones" in assets/styles.css.
+    """
+    with st.container(key=f"zone{level}-{name}"):
+        try:
+            yield
+        finally:
+            # In a keyed container of its own, so the stylesheet can find it
+            # without nesting :has(), which browsers do not allow.
+            with st.container(key=f"zfin{level}-{name}"):
+                st.markdown('<div class="zone-end"></div>', unsafe_allow_html=True)
+
+
 def screen(name: str) -> None:
     """
     Mark which main screen this is, so the stylesheet gives it its accent.
@@ -150,6 +204,37 @@ def section(title: str, help: Optional[str] = None) -> None:
     st.markdown(
         f'<div class="section-header">{title}{mark}</div>', unsafe_allow_html=True
     )
+
+
+def subnav(label: str, options, key: str, default=None):
+    """
+    Second-level navigation, drawn as underlined tabs one size below the main
+    ones, so it reads as part of the same system rather than a set of buttons.
+
+    Falls back to the first option if the selected one is clicked off.
+    """
+    with st.container(key=f"subnav-{key}"):
+        choice = st.segmented_control(
+            label,
+            options=options,
+            default=default or options[0],
+            key=key,
+            label_visibility="collapsed",
+        )
+    return choice or options[0]
+
+
+def kpis(items, key: str) -> None:
+    """
+    A row of KPI cards: ``(label, value, delta, help)`` tuples, delta and help
+    optional. Deltas are shown without good/bad colouring.
+    """
+    with st.container(horizontal=True, gap="medium", key=f"kpis-{key}"):
+        for item in items:
+            label, value, delta, help_text = (tuple(item) + (None, None))[:4]
+            st.metric(
+                label, value, delta, delta_color="off", help=help_text, width="stretch"
+            )
 
 
 def note(text: str) -> None:

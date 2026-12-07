@@ -272,6 +272,52 @@ h1, h2, h3,
   background: var(--accent-soft);
 }
 
+/* Second-level navigation: underlined tabs one size below the main ones,
+   sitting on a hairline that runs under the whole bar (window included). */
+[class*="st-key-inspect-bar"] {
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 10px;
+}
+
+[class*="st-key-subnav-"] [data-testid="stButtonGroup"] [role="radiogroup"] {
+  gap: 2px;
+}
+
+[class*="st-key-subnav-"] [data-testid="stButtonGroup"] button,
+[class*="st-key-subnav-"] [data-testid="stButtonGroup"] button:hover {
+  border: none !important;
+  border-bottom: 2px solid transparent !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  margin: 0 !important;
+  padding: 6px 14px;
+}
+
+[class*="st-key-subnav-"] [data-testid="stButtonGroup"] button p {
+  font-size: 14px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+[class*="st-key-subnav-"] [data-testid="stButtonGroup"] button:hover p {
+  color: var(--accent);
+}
+
+[class*="st-key-subnav-"] [data-testid="stButtonGroup"] button[aria-checked="true"] {
+  border-bottom-color: var(--accent) !important;
+}
+
+[class*="st-key-subnav-"] [data-testid="stButtonGroup"] button[aria-checked="true"] p {
+  color: var(--accent);
+}
+
+/* The parameters button beside the window: square, as tall as the pills. */
+[class*="st-key-inspect-bar"] [data-testid="stPopoverButton"] {
+  min-height: 2.5rem;
+  padding: 0 0.7rem;
+}
+
 /* Chosen items in multiselects: outlined, not filled - quieter in bulk. */
 [data-testid="stMultiSelectTagsContainer"] [data-tag] {
   background: var(--accent-soft) !important;
@@ -388,6 +434,38 @@ hr {
    Figures
    --------------------------------------------------------------- */
 
+/* KPI cards: every st.metric is a framed card with the corner bracket, so a
+   row of headline numbers reads as its own band between controls and
+   charts. */
+[data-testid="stMetric"] {
+  position: relative;
+  background: var(--panel);
+  border: 1px solid var(--frame);
+  padding: 12px 18px 12px;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+[data-testid="stMetric"]::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: -1px;
+  width: 10px;
+  height: 10px;
+  border-top: 2px solid var(--accent);
+  border-left: 2px solid var(--accent);
+  pointer-events: none;
+}
+
+[class*="st-key-kpis-"] {
+  margin: 6px 0 14px;
+}
+
+[data-testid="stMetricDelta"] {
+  font-size: 12px;
+}
+
 [data-testid="stMetricValue"] {
   font-family: var(--display);
   font-size: 26px;
@@ -489,7 +567,9 @@ hr {
    to another view does. New elements appear at once.
    --------------------------------------------------------------- */
 
-[data-testid="stElementContainer"][data-stale="true"] {
+/* Data Inspection is left out: its controls are never hidden and its
+   content is handled by the loading zones below. */
+[data-testid="stElementContainer"][data-stale="true"]:not([data-testid="stTabPanel"]:has(.screen-inspection) *) {
   opacity: 0 !important;
   pointer-events: none;
   transition: opacity 120ms ease 250ms !important;
@@ -497,4 +577,112 @@ hr {
 
 [data-testid="stElementContainer"][data-stale="false"] {
   transition: none !important;
+}
+
+/* KPI cards in one row share a height, delta or not. */
+[class*="st-key-kpis-"] {
+  align-items: stretch !important;
+}
+
+[class*="st-key-kpis-"] > [data-testid="stElementContainer"] {
+  display: flex;
+}
+
+[class*="st-key-kpis-"] [data-testid="stMetric"] {
+  flex: 1;
+}
+
+/* ---------------------------------------------------------------
+   Loading zones (theme.loading_zone). While a rerun redraws a zone,
+   Streamlit marks the elements left from the previous run stale; as
+   long as a zone still holds one at its own level, a backdrop and the
+   triangle cover it, so half-drawn content never shifts in view.
+   Only a redraw that takes longer than 150 ms is covered, so quick
+   changes do not flash; the cover then fades out rather than snapping
+   off. Controls above a zone are never covered.
+   --------------------------------------------------------------- */
+
+[class*="st-key-zone"] {
+  position: relative;
+}
+
+[class*="st-key-zone"]::before,
+[class*="st-key-zone"]::after {
+  content: "";
+  position: absolute;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 160ms ease, visibility 0s linear 160ms;
+}
+
+/* The backdrop. */
+[class*="st-key-zone"]::before {
+  inset: -6px -4px;
+  min-height: 160px;
+  background: var(--bg);
+  z-index: 20;
+}
+
+/* The triangle, near the top so it is in view however tall the zone. */
+[class*="st-key-zone"]::after {
+  top: 56px;
+  left: 50%;
+  width: 1.8rem;
+  height: 1.8rem;
+  margin-left: -0.9rem;
+  background: var(--accent);
+  -webkit-mask-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpolygon points='12,2.8 20,16.6 4,16.6' fill='none' stroke='black' stroke-width='2' stroke-linejoin='miter'/%3E%3Cpolygon points='12,8 15.5,14 8.5,14' fill='black'/%3E%3C/svg%3E");
+  mask-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpolygon points='12,2.8 20,16.6 4,16.6' fill='none' stroke='black' stroke-width='2' stroke-linejoin='miter'/%3E%3Cpolygon points='12,8 15.5,14 8.5,14' fill='black'/%3E%3C/svg%3E");
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  z-index: 21;
+  animation: forge-turn 0.6s linear infinite;
+}
+
+/* Covered while the zone still shows content from the previous run at its
+   own level and has not yet drawn its end marker in this one. A zone holding
+   the control just used (it has focus) is never covered: only the zones
+   below that control are, from the moment the rerun starts. */
+[class*="st-key-zone1-"]:not(:focus-within):has([data-stale="true"]:not([class*="st-key-zfin"] *):not([class*="st-key-zone2-"] *)):not(:has([class*="st-key-zfin1-"] [data-stale="false"]))::before,
+[class*="st-key-zone1-"]:not(:focus-within):has([data-stale="true"]:not([class*="st-key-zfin"] *):not([class*="st-key-zone2-"] *)):not(:has([class*="st-key-zfin1-"] [data-stale="false"]))::after,
+[class*="st-key-zone2-"]:not(:focus-within):has([data-stale="true"]:not([class*="st-key-zfin"] *):not([class*="st-key-zone3-"] *)):not(:has([class*="st-key-zfin2-"] [data-stale="false"]))::before,
+[class*="st-key-zone2-"]:not(:focus-within):has([data-stale="true"]:not([class*="st-key-zfin"] *):not([class*="st-key-zone3-"] *)):not(:has([class*="st-key-zfin2-"] [data-stale="false"]))::after,
+[class*="st-key-zone3-"]:not(:focus-within):has([data-stale="true"]:not([class*="st-key-zfin"] *)):not(:has([class*="st-key-zfin3-"] [data-stale="false"]))::before,
+[class*="st-key-zone3-"]:not(:focus-within):has([data-stale="true"]:not([class*="st-key-zfin"] *)):not(:has([class*="st-key-zfin3-"] [data-stale="false"]))::after {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 90ms ease 150ms, visibility 0s linear 150ms;
+}
+
+/* One cover at a time: inside a covered zone, nested zones draw none. */
+[class*="st-key-zone1-"]:not(:focus-within):has([data-stale="true"]:not([class*="st-key-zfin"] *):not([class*="st-key-zone2-"] *)):not(:has([class*="st-key-zfin1-"] [data-stale="false"])) [class*="st-key-zone"]::before,
+[class*="st-key-zone1-"]:not(:focus-within):has([data-stale="true"]:not([class*="st-key-zfin"] *):not([class*="st-key-zone2-"] *)):not(:has([class*="st-key-zfin1-"] [data-stale="false"])) [class*="st-key-zone"]::after,
+[class*="st-key-zone2-"]:not(:focus-within):has([data-stale="true"]:not([class*="st-key-zfin"] *):not([class*="st-key-zone3-"] *)):not(:has([class*="st-key-zfin2-"] [data-stale="false"])) [class*="st-key-zone"]::before,
+[class*="st-key-zone2-"]:not(:focus-within):has([data-stale="true"]:not([class*="st-key-zfin"] *):not([class*="st-key-zone3-"] *)):not(:has([class*="st-key-zfin2-"] [data-stale="false"])) [class*="st-key-zone"]::after {
+  opacity: 0;
+  visibility: hidden;
+  transition: none;
+}
+
+[class*="st-key-zfin"] {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [class*="st-key-zone"]::after {
+    animation-duration: 6s;
+  }
+}
+
+/* Once a zone has drawn its new content, what is left of the previous run
+   below it is taken out of the layout at once, so nothing shifts when
+   Streamlit removes it at the end of the run. */
+[class*="st-key-zone1-"]:has([class*="st-key-zfin1-"] [data-stale="false"]) [data-testid="stElementContainer"][data-stale="true"],
+[class*="st-key-zone2-"]:has([class*="st-key-zfin2-"] [data-stale="false"]) [data-testid="stElementContainer"][data-stale="true"],
+[class*="st-key-zone3-"]:has([class*="st-key-zfin3-"] [data-stale="false"]) [data-testid="stElementContainer"][data-stale="true"] {
+  display: none !important;
 }

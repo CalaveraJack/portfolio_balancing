@@ -54,19 +54,25 @@ def filter_frame(
     category: Optional[str] = None,
     text_columns: Sequence[str] = (),
     placeholder: str = "Search",
+    menu: Optional[Callable] = None,
 ) -> pd.DataFrame:
     """
     Pills on ``category`` and a search over ``text_columns``, above the table.
 
+    ``menu``, if given, returns a container the pills go into instead (the
+    screen's parameters menu), leaving only the search on screen.
     Short tables are returned untouched, with no filter drawn.
     """
     if len(frame) < FILTER_FROM:
         return frame
 
-    pill_col, search_col = st.columns([3, 1], vertical_alignment="bottom")
+    if menu is None:
+        pill_col, search_col = st.columns([3, 1], vertical_alignment="bottom")
+    else:
+        search_col, _ = st.columns([1, 3])
     shown = frame
     if category and frame[category].nunique() > 1:
-        with pill_col:
+        with pill_col if menu is None else menu():
             keep = pills(category, list(dict.fromkeys(frame[category])), f"{key}_cat")
         shown = shown[shown[category].isin(keep)]
     if text_columns:

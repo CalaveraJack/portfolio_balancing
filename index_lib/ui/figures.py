@@ -433,7 +433,8 @@ def make_curve_surface_figure(
             z=data.values,
             text=tenor_text,
             colorscale=SEQUENTIAL_SCALE,
-            colorbar=dict(title="Yield %"),
+            # Inside the plot area, so it keeps clear of the panel frame.
+            colorbar=dict(title="Yield %", x=1.0, xanchor="right", xpad=0),
             hovertemplate="%{y|%Y-%m-%d} · %{text}: %{z:.3f}%<extra></extra>",
             opacity=0.92,
             showlegend=False,
@@ -493,7 +494,7 @@ def make_curve_surface_figure(
             ),
             bgcolor="rgba(0,0,0,0)",
         ),
-        margin=dict(l=0, r=0, t=80, b=0),
+        margin=dict(l=28, r=40, t=96, b=28),
     )
     return fig
 

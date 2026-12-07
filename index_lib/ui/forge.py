@@ -29,7 +29,7 @@ from index_lib.strategy import (
 )
 from index_lib.ui import cache, figures, grid, session, sleeves, tables
 from index_lib.ui.help_text import HELP, MC_METHOD_HELP
-from index_lib.ui.theme import SERIES_COLORS, note, screen, section
+from index_lib.ui.theme import SERIES_COLORS, note, plot, screen, section
 
 MC_SESSION_KEY = "mc_result"
 OPEN_RUN_KEY = "_open_run"
@@ -399,7 +399,7 @@ def _render_backtest(
         )
 
     with chart_col:
-        st.plotly_chart(
+        plot(
             figures.make_line_fig(
                 "Index Level", result.index_level, "Index level", height=320
             ),
@@ -484,7 +484,7 @@ def _render_currency(contrib: pd.DataFrame, base: str, by_sleeve: bool) -> None:
         if bars.empty or bars.abs().to_numpy().max() < 1e-9:
             st.caption(f"Every holding outside {base} is fully hedged.")
             return
-        st.plotly_chart(
+        plot(
             figures.make_stacked_bar_figure(
                 bars,
                 title=f"Unhedged exposure to currencies other than {base}",
@@ -554,7 +554,7 @@ def _render_holdings(result: runner.BacktestResult, cfg: StrategyConfig) -> None
         )
     with chart_col:
         bars = _top(_bars(history))
-        st.plotly_chart(
+        plot(
             figures.make_stacked_bar_figure(
                 bars, title=title, colors=_part_colors(bars.columns)
             ),
@@ -568,7 +568,7 @@ def _render_overlay(result: runner.BacktestResult) -> None:
     )
     left, right = st.columns(2, gap="large")
     with left:
-        st.plotly_chart(
+        plot(
             figures.make_multi_line_fig(
                 "Overlay exposure",
                 result.overlay,
@@ -582,7 +582,7 @@ def _render_overlay(result: runner.BacktestResult) -> None:
             cash_rate_ann=result.overlay["cash_rate"] * runner.DAY_COUNT,
             borrow_rate_ann=result.overlay["borrow_rate"] * runner.DAY_COUNT,
         )
-        st.plotly_chart(
+        plot(
             figures.make_multi_line_fig(
                 "Volatility and funding",
                 annualized,
@@ -625,7 +625,7 @@ def _render_diagnostics(result: runner.BacktestResult, cfg: StrategyConfig) -> N
 
         with tabs["Asset classes"]:
             mix = allocation.class_weights(result.daily_weights)
-            st.plotly_chart(
+            plot(
                 figures.make_stacked_area_figure(
                     mix,
                     title="Weight by asset class",
@@ -644,7 +644,7 @@ def _render_diagnostics(result: runner.BacktestResult, cfg: StrategyConfig) -> N
         drawdown_tab = tabs["Drawdowns"]
 
         with exposure_tab:
-            st.plotly_chart(
+            plot(
                 figures.make_multi_line_fig(
                     "Exposure",
                     diagnostics.exposure_history(result.daily_weights, leverage),
@@ -655,7 +655,7 @@ def _render_diagnostics(result: runner.BacktestResult, cfg: StrategyConfig) -> N
             )
 
         with concentration_tab:
-            st.plotly_chart(
+            plot(
                 figures.make_multi_line_fig(
                     "Concentration",
                     diagnostics.concentration_history(result.daily_weights),
@@ -667,7 +667,7 @@ def _render_diagnostics(result: runner.BacktestResult, cfg: StrategyConfig) -> N
             st.caption("top_5 and hhi", help=HELP["concentration"])
 
         with turnover_tab:
-            st.plotly_chart(
+            plot(
                 figures.make_line_fig(
                     "One-way turnover",
                     diagnostics.turnover_history(result.daily_weights),
@@ -677,7 +677,7 @@ def _render_diagnostics(result: runner.BacktestResult, cfg: StrategyConfig) -> N
             )
 
         with drawdown_tab:
-            st.plotly_chart(
+            plot(
                 figures.make_line_fig(
                     "Drawdown",
                     diagnostics.drawdown_series(result.index_level),
@@ -777,7 +777,7 @@ def _render_mc_results(mc_cfg: MonteCarloConfig) -> None:
     if mc_cfg != ran_with:
         st.caption("Settings changed since this run. Run again to refresh.")
 
-    st.plotly_chart(
+    plot(
         figures.make_mc_fan_fig(
             result.results,
             lower_q=ran_with.lower_q,
@@ -815,7 +815,7 @@ def _render_mc_results(mc_cfg: MonteCarloConfig) -> None:
             step=1,
             value=0,
         )
-        st.plotly_chart(
+        plot(
             figures.make_mc_funding_fig(result.rate_paths, selected_path=int(selected)),
             width="stretch",
         )

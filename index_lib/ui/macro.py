@@ -19,6 +19,7 @@ from index_lib import macro
 from index_lib.config.macro import FREQUENCIES, Indicator, macro_catalogue
 from index_lib.loaders.macro_cache import STATUS_MISSING, MacroData
 from index_lib.ui import figures, filters, tables
+from index_lib.ui.theme import kpis, loading_zone, plot
 from index_lib.ui.window import window_start
 
 #: The rows ticked on the previous run, so a newly ticked one can be told apart.
@@ -74,17 +75,32 @@ def _report_failures(data: MacroData, cache_mode: str) -> None:
         report(f"Some indicators did not refresh:\n{lines}")
 
 
-def _filtered(catalogue: List[Indicator]) -> List[Indicator]:
+def _headline(data: MacroData, catalogue: List[Indicator]) -> None:
+    """How much of the catalogue is on hand."""
+    failures = data.failures
+    missing = sum(v.status == STATUS_MISSING for v in failures.values())
+    loaded = sum(not data.get(i.id).empty for i in catalogue)
+    kpis(
+        [
+            ("Indicators", f"{len(catalogue)}"),
+            ("With data", f"{loaded}"),
+            ("Not cached", f"{missing}", None, "Reload with a refreshing data mode in Settings to fetch them."),
+            ("Failed refresh", f"{len(failures) - missing}"),
+        ],
+        key="macro",
+    )
+
+
+def _filtered(catalogue: List[Indicator], menu) -> List[Indicator]:
     regions = list(dict.fromkeys(i.region for i in catalogue))
     categories = sorted({i.category for i in catalogue})
 
-    region_col, category_col, search_col = st.columns([2, 6, 2])
-    with region_col:
+    with menu:
         chosen_regions = filters.pills("Region", regions, "macro_regions")
-    with category_col:
         chosen_categories = filters.pills("Category", categories, "macro_categories")
+    search_col, _ = st.columns([1, 3])
     with search_col:
-        needle = filters.search("macro_q", "Search indicators", label="Search")
+        needle = filters.search("macro_q", "Search indicators")
 
     shown = [
         i
@@ -174,7 +190,7 @@ def _one_scale(data: MacroData, ticked: List[Indicator], window: str, col) -> No
         )
         lines.append((indicator.label, plotted, series, indicator.unit))
 
-    st.plotly_chart(
+    plot(
         figures.make_indicator_compare_figure(
             lines,
             title=bases[basis],
@@ -239,14 +255,14 @@ def _comparison(data: MacroData, ticked: List[Indicator], window: str) -> None:
     measured = [(i.label, *_measured(data, i, measure, window)) for i in ticked]
 
     if view == "own_scales":
-        st.plotly_chart(
+        plot(
             figures.make_indicator_panels_figure(
                 measured, title=macro.MEASURES[measure]
             ),
             width="stretch",
         )
     elif view == "two_axes":
-        st.plotly_chart(
+        plot(
             figures.make_indicator_two_axes_figure(
                 measured, title=macro.MEASURES[measure]
             ),
@@ -261,7 +277,7 @@ def _comparison(data: MacroData, ticked: List[Indicator], window: str) -> None:
         heading = f"{macro.MEASURES[measure]}, monthly"
         if correlation is not None:
             heading += f" · correlation {correlation:+.2f} over {len(pairs)} months"
-        st.plotly_chart(
+        plot(
             figures.make_indicator_scatter_figure(
                 pairs,
                 x_label=f"{x_label} ({x_unit})",
@@ -296,98 +312,105 @@ def _inspector(data: MacroData, shown: List[Indicator], window: str) -> None:
     if st.session_state.get("macro_view") not in views:
         st.session_state.pop("macro_view", None)
 
-    view = view_col.radio(
-        "Show as",
-        options=list(views),
-        format_func=views.get,
-        key="macro_view",
-        horizontal=True,
-        help=VIEW_HELP,
+    view = (
+        view_col.segmented_control(
+            "Show as",
+            options=list(views),
+            format_func=views.get,
+            default=next(iter(views)),
+            key="macro_view",
+            help=VIEW_HELP,
+        )
+        or next(iter(views))
     )
 
-    series = data.get(indicator_id)
-    start = window_start(series.index, window)
+    with loading_zone(3, "macro-indicator"):
+        series = data.get(indicator_id)
+        start = window_start(series.index, window)
 
-    main_view = macro.transform(series, indicator, view, start=start)
-    other = macro.complementary_view(view)
-    other_view = macro.transform(series, indicator, other, start=start)
+        main_view = macro.transform(series, indicator, view, start=start)
+        other = macro.complementary_view(view)
+        other_view = macro.transform(series, indicator, other, start=start)
 
-    # Bars read well for monthly and quarterly changes; daily data stays a line.
-    def _bars(v: str) -> bool:
-        return v.startswith("change") and indicator.frequency in ("M", "Q")
+        # Bars read well for monthly and quarterly changes; daily data stays a line.
+        def _bars(v: str) -> bool:
+            return v.startswith("change") and indicator.frequency in ("M", "Q")
 
-    chart_col, figures_col = st.columns([3, 1], gap="large")
+        chart_col, figures_col = st.columns([3, 1], gap="large")
 
-    with chart_col:
-        st.plotly_chart(
-            figures.make_indicator_figure(
-                main_view,
-                title=f"{indicator.label}: {macro.VIEWS[view]}",
-                y_title=macro.view_unit(indicator, view),
-                source=indicator.provider,
-                as_bars=_bars(view),
-            ),
-            width="stretch",
-        )
-        st.plotly_chart(
-            figures.make_indicator_figure(
-                other_view,
-                title=macro.VIEWS[other],
-                y_title=macro.view_unit(indicator, other),
-                source=indicator.provider,
-                as_bars=_bars(other),
-                height=280,
-            ),
-            width="stretch",
-        )
-
-    with figures_col:
-        st.dataframe(
-            tables.macro_key_figures_frame(
-                macro.key_figures(series, indicator), indicator
-            ),
-            hide_index=True,
-            width="stretch",
-        )
-
-        state = data.status.get(indicator_id)
-        with st.expander("Source"):
-            st.caption(
-                f"{indicator.provider} · `{indicator.source}` · "
-                f"{FREQUENCIES[indicator.frequency].lower()} · fetched "
-                f"{state.fetched_at if state and state.fetched_at else '-'}"
+        with chart_col:
+            plot(
+                figures.make_indicator_figure(
+                    main_view,
+                    title=f"{indicator.label}: {macro.VIEWS[view]}",
+                    y_title=macro.view_unit(indicator, view),
+                    source=indicator.provider,
+                    as_bars=_bars(view),
+                ),
+                width="stretch",
+            )
+            plot(
+                figures.make_indicator_figure(
+                    other_view,
+                    title=macro.VIEWS[other],
+                    y_title=macro.view_unit(indicator, other),
+                    source=indicator.provider,
+                    as_bars=_bars(other),
+                    height=280,
+                ),
+                width="stretch",
             )
 
-    export = pd.DataFrame(
-        {
-            "level": series,
-            "change_period": macro.transform(series, indicator, "change_period"),
-            "change_year": macro.transform(series, indicator, "change_year"),
-        }
-    )
-    if start is not None:
-        export = export.loc[start:]
-    export.index.name = "period_start"
+        with figures_col:
+            st.dataframe(
+                tables.macro_key_figures_frame(
+                    macro.key_figures(series, indicator), indicator
+                ),
+                hide_index=True,
+                width="stretch",
+            )
 
-    with st.expander("Data"):
-        st.dataframe(export, width="stretch", height=300)
-        st.download_button(
-            "Download CSV",
-            data=export.to_csv().encode("utf-8"),
-            file_name=f"{indicator_id}.csv",
-            mime="text/csv",
-            key="macro_download",
+            state = data.status.get(indicator_id)
+            with st.expander("Source"):
+                st.caption(
+                    f"{indicator.provider} · `{indicator.source}` · "
+                    f"{FREQUENCIES[indicator.frequency].lower()} · fetched "
+                    f"{state.fetched_at if state and state.fetched_at else '-'}"
+                )
+
+        export = pd.DataFrame(
+            {
+                "level": series,
+                "change_period": macro.transform(series, indicator, "change_period"),
+                "change_year": macro.transform(series, indicator, "change_year"),
+            }
         )
+        if start is not None:
+            export = export.loc[start:]
+        export.index.name = "period_start"
+
+        with st.expander("Data"):
+            st.dataframe(export, width="stretch", height=300)
+            st.download_button(
+                "Download CSV",
+                data=export.to_csv().encode("utf-8"),
+                file_name=f"{indicator_id}.csv",
+                mime="text/csv",
+                key="macro_download",
+            )
 
 
-def render(data: MacroData, cache_mode: str, window: str) -> None:
+def render(data: MacroData, cache_mode: str, window: str, params) -> None:
     _report_failures(data, cache_mode)
 
-    shown = _filtered(list(macro_catalogue()))
+    catalogue = list(macro_catalogue())
+    _headline(data, catalogue)
+    shown = _filtered(catalogue, params())
     if not shown:
         st.info("No indicators match these filters.")
         return
 
     ticked = _catalogue(data, shown)
-    _comparison(data, ticked, window)
-    _inspector(data, shown, window)
+    with loading_zone(2, "macro"):
+        _comparison(data, ticked, window)
+        _inspector(data, shown, window)

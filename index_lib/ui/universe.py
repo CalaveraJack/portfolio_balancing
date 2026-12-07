@@ -17,6 +17,7 @@ from index_lib.config import asset_class_label, asset_class_of, describe, group_
 from index_lib.core import compute_stats_from_price_series
 from index_lib.datasets import UniverseData
 from index_lib.ui import figures, filters, tables
+from index_lib.ui.theme import loading_zone, plot
 from index_lib.ui.help_text import HELP
 from index_lib.ui.window import cut
 
@@ -50,23 +51,25 @@ def _default_compared(tickers: List[str]) -> List[str]:
     return picks[:MAX_COMPARED]
 
 
-def _overview(close: pd.DataFrame) -> None:
+def _overview(close: pd.DataFrame, params=None) -> None:
     frame = filters.filter_frame(
         tables.universe_overview_frame(close),
         "univ_overview",
         category="Asset class",
         text_columns=("Ticker", "What it is"),
         placeholder="Ticker or description",
+        menu=params,
     )
-    beta = frame["Data"].eq("beta").any()
-    st.dataframe(
-        frame if beta else frame.drop(columns="Data"),
-        hide_index=True,
-        width="stretch",
-        height=min(38 + 35 * len(frame), 560),
-    )
-    if beta:
-        st.caption(":gray[BETA · synthetic bonds]", help=HELP["beta"])
+    with loading_zone(3, "univ-overview"):
+        beta = frame["Data"].eq("beta").any()
+        st.dataframe(
+            frame if beta else frame.drop(columns="Data"),
+            hide_index=True,
+            width="stretch",
+            height=min(38 + 35 * len(frame), 560),
+        )
+        if beta:
+            st.caption(":gray[BETA · synthetic bonds]", help=HELP["beta"])
 
 
 def _relative(close: pd.DataFrame, tickers: List[str]) -> None:
@@ -83,27 +86,28 @@ def _relative(close: pd.DataFrame, tickers: List[str]) -> None:
         st.info("Pick at least one name to compare.")
         return
 
-    window = close[compared].dropna(how="all")
-    rebased = window.apply(
-        lambda s: s / s.dropna().iloc[0] * 100.0 if s.notna().any() else s
-    )
+    with loading_zone(3, "univ-performance"):
+        window = close[compared].dropna(how="all")
+        rebased = window.apply(
+            lambda s: s / s.dropna().iloc[0] * 100.0 if s.notna().any() else s
+        )
 
-    left, right = st.columns(2, gap="large")
-    with left:
-        st.plotly_chart(
-            figures.make_multi_line_fig(
-                "Growth of 100", rebased, compared, "Index (start = 100)", height=380
-            ),
-            width="stretch",
-        )
-    with right:
-        drawdowns = window / window.cummax() - 1.0
-        st.plotly_chart(
-            figures.make_multi_line_fig(
-                "Drawdown", drawdowns, compared, "Drawdown (%)", height=380, scale=100.0
-            ),
-            width="stretch",
-        )
+        left, right = st.columns(2, gap="large")
+        with left:
+            plot(
+                figures.make_multi_line_fig(
+                    "Growth of 100", rebased, compared, "Index (start = 100)", height=380
+                ),
+                width="stretch",
+            )
+        with right:
+            drawdowns = window / window.cummax() - 1.0
+            plot(
+                figures.make_multi_line_fig(
+                    "Drawdown", drawdowns, compared, "Drawdown (%)", height=380, scale=100.0
+                ),
+                width="stretch",
+            )
 
 
 def _correlation(close: pd.DataFrame, tickers: List[str]) -> None:
@@ -111,7 +115,7 @@ def _correlation(close: pd.DataFrame, tickers: List[str]) -> None:
     returns = close[ordered].pct_change(fill_method=None)
     matrix = returns.corr(min_periods=60)
 
-    st.plotly_chart(
+    plot(
         figures.make_correlation_heatmap(
             matrix, height=max(420, 22 * len(ordered) + 120)
         ),
@@ -133,39 +137,40 @@ def _single_name(close: pd.DataFrame, tickers: List[str]) -> None:
         )
         st.caption(f"Asset class: {asset_class_label(asset_class_of(ticker))}")
 
-    px = close[ticker].dropna()
+    with loading_zone(3, "univ-single"):
+        px = close[ticker].dropna()
 
-    with stats_col:
-        st.dataframe(
-            tables.stats_frame(compute_stats_from_price_series(px), include_obs=True),
-            hide_index=True,
+        with stats_col:
+            st.dataframe(
+                tables.stats_frame(compute_stats_from_price_series(px), include_obs=True),
+                hide_index=True,
+                width="stretch",
+            )
+
+        plot(
+            figures.make_line_fig(f"{ticker} Price", px, "Price", height=320),
             width="stretch",
         )
 
-    st.plotly_chart(
-        figures.make_line_fig(f"{ticker} Price", px, "Price", height=320),
-        width="stretch",
-    )
+        left, right = st.columns(2, gap="large")
 
-    left, right = st.columns(2, gap="large")
+        with left:
+            plot(
+                figures.make_hist_fig(
+                    "Daily Returns",
+                    px.pct_change().dropna().values,
+                    "Daily return",
+                    height=280,
+                ),
+                width="stretch",
+            )
 
-    with left:
-        st.plotly_chart(
-            figures.make_hist_fig(
-                "Daily Returns",
-                px.pct_change().dropna().values,
-                "Daily return",
-                height=280,
-            ),
-            width="stretch",
-        )
-
-    with right:
-        drawdown = (px / px.cummax() - 1.0) if not px.empty else px
-        st.plotly_chart(
-            figures.make_line_fig("Drawdown", drawdown, "Drawdown", height=280),
-            width="stretch",
-        )
+        with right:
+            drawdown = (px / px.cummax() - 1.0) if not px.empty else px
+            plot(
+                figures.make_line_fig("Drawdown", drawdown, "Drawdown", height=280),
+                width="stretch",
+            )
 
 
 def _quality_filter(close: pd.DataFrame, min_observations: int = 60,
@@ -197,7 +202,7 @@ def _quality_filter(close: pd.DataFrame, min_observations: int = 60,
     return numeric[keep], pd.DataFrame(rejected, columns=["Ticker", "Reason"])
 
 
-def render(data: UniverseData, window: str) -> None:
+def render(data: UniverseData, window: str, params=None) -> None:
     if data.close.empty:
         st.warning("No price data loaded.")
         return
@@ -207,7 +212,6 @@ def render(data: UniverseData, window: str) -> None:
     close = raw
     rejected = pd.DataFrame(columns=["Ticker", "Reason"])
     tickers = list(close.columns)
-    st.caption(f"{len(tickers)} globally eligible instruments · inspection window: {window}")
     if not rejected.empty:
         with st.expander(f"Excluded instruments ({len(rejected)})"):
             st.dataframe(rejected, hide_index=True, width="stretch")
@@ -226,11 +230,12 @@ def render(data: UniverseData, window: str) -> None:
         or VIEWS[0]
     )
 
-    if view == "Overview":
-        _overview(close)
-    elif view == "Performance":
-        _relative(close, tickers)
-    elif view == "Correlation":
-        _correlation(close, tickers)
-    else:
-        _single_name(close, tickers)
+    with loading_zone(2, "universe"):
+        if view == "Overview":
+            _overview(close, params)
+        elif view == "Performance":
+            _relative(close, tickers)
+        elif view == "Correlation":
+            _correlation(close, tickers)
+        else:
+            _single_name(close, tickers)

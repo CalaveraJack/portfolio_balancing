@@ -12,7 +12,7 @@ from index_lib import compare, runs
 from index_lib.config import BENCHMARK_TICKERS, benchmark_group
 from index_lib.datasets import UniverseData
 from index_lib.ui import cache, figures, tables
-from index_lib.ui.theme import note, screen, section
+from index_lib.ui.theme import note, plot, screen, section
 
 MAX_SENSIBLE = 8
 
@@ -207,7 +207,7 @@ def _performance(comparables, alignment: str, baseline: str) -> None:
     st.divider()
     section("Performance")
 
-    st.plotly_chart(
+    plot(
         figures.make_multi_line_fig(
             "Growth of 100", levels, list(levels.columns), "Rebased level", height=420
         ),
@@ -225,7 +225,7 @@ def _performance(comparables, alignment: str, baseline: str) -> None:
     left, right = st.columns(2, gap="large")
 
     with left:
-        st.plotly_chart(
+        plot(
             figures.make_multi_line_fig(
                 "Drawdown",
                 compare.drawdowns(levels),
@@ -240,7 +240,7 @@ def _performance(comparables, alignment: str, baseline: str) -> None:
         if relative.empty:
             note("Pick something else to measure against to see relative performance.")
         else:
-            st.plotly_chart(
+            plot(
                 figures.make_multi_line_fig(
                     f"Relative to {baseline}",
                     relative,
@@ -252,7 +252,7 @@ def _performance(comparables, alignment: str, baseline: str) -> None:
 
     correlation = compare.correlation_matrix(comparables, alignment=alignment)
     if not correlation.empty and len(correlation) > 1:
-        st.plotly_chart(
+        plot(
             figures.make_correlation_heatmap(
                 correlation,
                 title="Correlation of daily returns",

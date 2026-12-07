@@ -8,7 +8,7 @@ Moves names each move as a bull or bear steepener, flattener, twist or shift.
 
 from __future__ import annotations
 
-from typing import List, Optional
+from typing import Callable, List, Optional
 
 import pandas as pd
 import streamlit as st
@@ -27,7 +27,7 @@ from index_lib.core.rates import (
 )
 from index_lib.loaders.curve_cache import CurveData
 from index_lib.ui import figures, tables
-from index_lib.ui.theme import note
+from index_lib.ui.theme import kpis, loading_zone, note, plot
 from index_lib.ui.window import cut
 
 VIEWS = ("Snapshot", "Over time", "Factors", "Moves")
@@ -126,26 +126,28 @@ def _headline(
         before = previous.get("10Y", float("nan")) - previous.get("2Y", float("nan"))
         items.append(("2s10s", f"{spread * 100:+.0f} bp", _bp(spread - before)))
 
-    for column, (label, value, delta) in zip(st.columns(len(items)), items):
-        column.metric(label, value, delta, delta_color="off")
+    kpis(items, key="rates")
 
 
 def _snapshot(
-    spec: CurveSpec, full: pd.DataFrame, funding: Optional[pd.Series]
+    spec: CurveSpec,
+    full: pd.DataFrame,
+    funding: Optional[pd.Series],
+    params: Callable,
 ) -> None:
     populated = full.dropna(how="all")
     first, last = populated.index.min().date(), populated.index.max().date()
     year_before = max(first, (populated.index.max() - pd.DateOffset(years=1)).date())
 
-    date_col, compare_col, _ = st.columns([1, 1, 2])
-    snapshot = date_col.date_input(
+    menu = params()
+    snapshot = menu.date_input(
         "Snapshot date",
         key=f"rates_snapshot_{spec.key}",
         value=last,
         min_value=first,
         max_value=last,
     )
-    compare = compare_col.date_input(
+    compare = menu.date_input(
         "Compare with",
         key=f"rates_compare_{spec.key}",
         value=year_before,
@@ -167,7 +169,7 @@ def _snapshot(
 
     left, right = st.columns([3, 2], gap="large")
     with left:
-        st.plotly_chart(
+        plot(
             figures.make_curve_compare_figure(
                 current,
                 previous,
@@ -178,7 +180,7 @@ def _snapshot(
             width="stretch",
         )
     with right:
-        st.plotly_chart(
+        plot(
             figures.make_curve_change_figure(
                 current, previous, title="Change between the dates", height=420
             ),
@@ -195,7 +197,10 @@ def _slice_tenors(spec: CurveSpec, columns: List[str]) -> List[str]:
 
 
 def _over_time(
-    spec: CurveSpec, panel: pd.DataFrame, funding: Optional[pd.Series]
+    spec: CurveSpec,
+    panel: pd.DataFrame,
+    funding: Optional[pd.Series],
+    params: Callable,
 ) -> None:
     """
     The whole curve through time, and slices of it, in one view.
@@ -209,10 +214,9 @@ def _over_time(
         name: legs for name, legs in SPREADS.items() if set(legs) <= set(columns)
     }
 
-    tenor_col, spread_col, shape_col, colour_col = st.columns(
-        [3, 2, 2, 2], vertical_alignment="bottom"
-    )
-    selected = tenor_col.multiselect(
+    menu = params()
+    shape_col, colour_col, _ = st.columns([1, 1, 2], vertical_alignment="bottom")
+    selected = menu.multiselect(
         "Tenors",
         key=f"rates_tenors_{spec.key}",
         options=columns,
@@ -221,7 +225,7 @@ def _over_time(
     )
     spread_name = None
     if spreads:
-        spread_name = spread_col.segmented_control(
+        spread_name = menu.segmented_control(
             "Spread",
             options=list(spreads),
             default=next(iter(spreads)),
@@ -254,141 +258,144 @@ def _over_time(
             or "Yield"
         )
 
-    if shape == "3D surface":
-        snapshot = st.session_state.get(f"rates_snapshot_{spec.key}")
-        st.plotly_chart(
-            figures.make_curve_surface_figure(
-                panel,
-                columns,
-                title=f"{spec.label} over time",
-                slices=selected,
-                snapshot=pd.Timestamp(snapshot) if snapshot else panel.index.max(),
-                height=580,
-            ),
-            width="stretch",
-        )
-    elif colour == "Yield":
-        st.plotly_chart(
-            figures.make_curve_heatmap_figure(
-                panel, columns, title=f"{spec.label} by maturity", height=380
-            ),
-            width="stretch",
-        )
-    else:
-        st.plotly_chart(
-            figures.make_curve_heatmap_figure(
-                panel.diff(HEATMAP_CHANGE_DAYS) * 100.0,
-                columns,
-                diverging=True,
-                value_label="bp",
-                title=(
-                    f"Yield changes over {HEATMAP_CHANGE_DAYS} trading days "
-                    "(gold up, blue down)"
-                ),
-                height=380,
-            ),
-            width="stretch",
-        )
-
-    st.plotly_chart(
-        figures.make_curve_slices_figure(
-            panel,
-            selected,
-            funding=funding,
-            funding_label=FUNDING[spec.funding].label,
-            spread=spreads.get(spread_name) if spread_name else None,
-            title=f"{spec.label}: maturity slices",
-            height=540,
-        ),
-        width="stretch",
-    )
-
-
-def _factors(panel: pd.DataFrame) -> None:
-    method_col, horizon_col = st.columns(2)
-    method = method_col.radio(
-        "Method",
-        ["Principal components", "Spreads"],
-        key="rates_factor_method",
-        horizontal=True,
-        help=HELP["method"],
-    )
-
-    if method == "Spreads":
-        simple = simple_factors(panel)
-        left, right = st.columns(2, gap="large")
-        with left:
-            st.plotly_chart(
-                figures.make_factor_paths_figure(
-                    simple[["Level"]],
-                    title="Level: average of 2y, 5y, 10y",
-                    y_title="%",
+    with loading_zone(3, "rates-over-time"):
+        if shape == "3D surface":
+            snapshot = st.session_state.get(f"rates_snapshot_{spec.key}")
+            plot(
+                figures.make_curve_surface_figure(
+                    panel,
+                    columns,
+                    title=f"{spec.label} over time",
+                    slices=selected,
+                    snapshot=pd.Timestamp(snapshot) if snapshot else panel.index.max(),
+                    height=580,
                 ),
                 width="stretch",
+            )
+        elif colour == "Yield":
+            plot(
+                figures.make_curve_heatmap_figure(
+                    panel, columns, title=f"{spec.label} by maturity", height=380
+                ),
+                width="stretch",
+            )
+        else:
+            plot(
+                figures.make_curve_heatmap_figure(
+                    panel.diff(HEATMAP_CHANGE_DAYS) * 100.0,
+                    columns,
+                    diverging=True,
+                    value_label="bp",
+                    title=(
+                        f"Yield changes over {HEATMAP_CHANGE_DAYS} trading days "
+                        "(gold up, blue down)"
+                    ),
+                    height=380,
+                ),
+                width="stretch",
+            )
+
+        plot(
+            figures.make_curve_slices_figure(
+                panel,
+                selected,
+                funding=funding,
+                funding_label=FUNDING[spec.funding].label,
+                spread=spreads.get(spread_name) if spread_name else None,
+                title=f"{spec.label}: maturity slices",
+                height=540,
+            ),
+            width="stretch",
+        )
+
+
+def _factors(panel: pd.DataFrame, params: Callable) -> None:
+    method = st.segmented_control(
+        "Method",
+        options=["Principal components", "Spreads"],
+        default="Principal components",
+        key="rates_factor_method",
+        help=HELP["method"],
+    ) or "Principal components"
+
+    with loading_zone(3, "rates-factors"):
+        if method == "Spreads":
+            simple = simple_factors(panel)
+            left, right = st.columns(2, gap="large")
+            with left:
+                plot(
+                    figures.make_factor_paths_figure(
+                        simple[["Level"]],
+                        title="Level: average of 2y, 5y, 10y",
+                        y_title="%",
+                    ),
+                    width="stretch",
+                )
+            with right:
+                plot(
+                    figures.make_factor_paths_figure(
+                        simple[["Slope", "Curvature"]],
+                        title="Slope (10y − 2y) and curvature (2s5s10s)",
+                        y_title="pp",
+                    ),
+                    width="stretch",
+                )
+            return
+
+        menu = params()
+        horizon = menu.selectbox(
+            "Change horizon",
+            options=list(HORIZONS),
+            format_func=lambda k: HORIZONS[k][0],
+            key="rates_factor_horizon",
+            help=HELP["horizon"],
+        )
+
+        columns = list(panel.columns)
+        chosen: List[str] = menu.multiselect(
+            "Tenors in the decomposition",
+            key=f"rates_pca_tenors_{'-'.join(columns)}",
+            options=columns,
+            default=[c for c in columns if c not in PCA_EXCLUDED_BY_DEFAULT],
+            help=HELP["pca_tenors"],
+        )
+
+        decomposition = pca_factors(
+            panel[chosen] if chosen else panel.iloc[:, :0],
+            horizon_days=HORIZONS[horizon][1],
+        )
+        if decomposition is None:
+            st.info("Not enough complete curve observations in this window.")
+            return
+
+        left, right = st.columns([3, 2], gap="large")
+        with left:
+            plot(
+                figures.make_loadings_figure(decomposition.loadings), width="stretch"
             )
         with right:
-            st.plotly_chart(
-                figures.make_factor_paths_figure(
-                    simple[["Slope", "Curvature"]],
-                    title="Slope (10y − 2y) and curvature (2s5s10s)",
-                    y_title="pp",
-                ),
-                width="stretch",
+            plot(
+                figures.make_explained_figure(decomposition.explained), width="stretch"
             )
-        return
 
-    horizon = horizon_col.selectbox(
-        "Change horizon",
-        options=list(HORIZONS),
-        format_func=lambda k: HORIZONS[k][0],
-        key="rates_factor_horizon",
-        help=HELP["horizon"],
-    )
-
-    columns = list(panel.columns)
-    chosen: List[str] = st.multiselect(
-        "Tenors in the decomposition",
-        key=f"rates_pca_tenors_{'-'.join(columns)}",
-        options=columns,
-        default=[c for c in columns if c not in PCA_EXCLUDED_BY_DEFAULT],
-        help=HELP["pca_tenors"],
-    )
-
-    decomposition = pca_factors(
-        panel[chosen] if chosen else panel.iloc[:, :0],
-        horizon_days=HORIZONS[horizon][1],
-    )
-    if decomposition is None:
-        st.info("Not enough complete curve observations in this window.")
-        return
-
-    left, right = st.columns([3, 2], gap="large")
-    with left:
-        st.plotly_chart(
-            figures.make_loadings_figure(decomposition.loadings), width="stretch"
-        )
-    with right:
-        st.plotly_chart(
-            figures.make_explained_figure(decomposition.explained), width="stretch"
+        plot(
+            figures.make_factor_paths_figure(
+                decomposition.scores,
+                title=f"Cumulative factor moves ({decomposition.observations} obs.)",
+                y_title="bp (factor units)",
+            ),
+            width="stretch",
         )
 
-    st.plotly_chart(
-        figures.make_factor_paths_figure(
-            decomposition.scores,
-            title=f"Cumulative factor moves ({decomposition.observations} obs.)",
-            y_title="bp (factor units)",
-        ),
-        width="stretch",
-    )
 
-
-def _moves(panel: pd.DataFrame) -> None:
+def _moves(panel: pd.DataFrame, params: Callable) -> None:
     pairs = pair_options(panel)
     if not pairs:
         st.info("This curve lacks the tenors needed to classify moves.")
         return
 
-    pair_col, horizon_col, band_col = st.columns(3)
+    menu = params()
+    pair_col, _ = st.columns([1, 3])
     pair = pair_col.selectbox(
         "Short / long end",
         options=pairs,
@@ -396,15 +403,15 @@ def _moves(panel: pd.DataFrame) -> None:
         key=f"rates_move_pair_{'-'.join(panel.columns)}",
         help=HELP["pair"],
     )
-    horizon = horizon_col.selectbox(
-        "Window",
+    horizon = menu.selectbox(
+        "Change window",
         options=list(HORIZONS),
         index=1,
         format_func=lambda k: HORIZONS[k][0],
         key="rates_move_horizon",
         help=HELP["horizon"],
     )
-    band = band_col.number_input(
+    band = menu.number_input(
         "Parallel band (bp)",
         key="rates_move_band",
         min_value=0.0,
@@ -414,49 +421,50 @@ def _moves(panel: pd.DataFrame) -> None:
         help=HELP["band"],
     )
 
-    moves = curve_moves(
-        panel,
-        short=pair[0],
-        long=pair[1],
-        horizon_days=HORIZONS[horizon][1],
-        band_bp=float(band),
-    )
-    if moves.empty:
-        st.info("No complete observations for this pair in this window.")
-        return
+    with loading_zone(3, "rates-moves"):
+        moves = curve_moves(
+            panel,
+            short=pair[0],
+            long=pair[1],
+            horizon_days=HORIZONS[horizon][1],
+            band_bp=float(band),
+        )
+        if moves.empty:
+            st.info("No complete observations for this pair in this window.")
+            return
 
-    latest = moves.iloc[-1]
-    note(
-        f"Latest {HORIZONS[horizon][0].lower()} move to {moves.index[-1].date()}: "
-        f"**{latest['move']}**, {pair[0]} {latest['d_short']:+.1f} bp, "
-        f"{pair[1]} {latest['d_long']:+.1f} bp. {MOVE_DESCRIPTIONS[latest['move']]}"
-    )
+        latest = moves.iloc[-1]
+        note(
+            f"Latest {HORIZONS[horizon][0].lower()} move to {moves.index[-1].date()}: "
+            f"**{latest['move']}**, {pair[0]} {latest['d_short']:+.1f} bp, "
+            f"{pair[1]} {latest['d_long']:+.1f} bp. {MOVE_DESCRIPTIONS[latest['move']]}"
+        )
 
-    left, right = st.columns([3, 2], gap="large")
-    with left:
-        st.plotly_chart(
-            figures.make_move_scatter_figure(
-                moves, title=f"{_pair_label(pair)}: level vs slope"
+        left, right = st.columns([3, 2], gap="large")
+        with left:
+            plot(
+                figures.make_move_scatter_figure(
+                    moves, title=f"{_pair_label(pair)}: level vs slope"
+                ),
+                width="stretch",
+            )
+        with right:
+            st.dataframe(
+                tables.move_summary_frame(move_summary(moves)),
+                hide_index=True,
+                width="stretch",
+            )
+            st.caption("Bull / bear, steepener / flattener, twist", help=HELP["moves"])
+
+        plot(
+            figures.make_move_timeline_figure(
+                moves, title=f"{_pair_label(pair)} slope changes by kind of move"
             ),
             width="stretch",
         )
-    with right:
-        st.dataframe(
-            tables.move_summary_frame(move_summary(moves)),
-            hide_index=True,
-            width="stretch",
-        )
-        st.caption("Bull / bear, steepener / flattener, twist", help=HELP["moves"])
-
-    st.plotly_chart(
-        figures.make_move_timeline_figure(
-            moves, title=f"{_pair_label(pair)} slope changes by kind of move"
-        ),
-        width="stretch",
-    )
 
 
-def render(curves: CurveData, window: str) -> None:
+def render(curves: CurveData, window: str, params: Callable) -> None:
     available = [k for k in CURVES if not curves.curve(k).empty]
     if not available:
         st.warning(
@@ -496,14 +504,15 @@ def render(curves: CurveData, window: str) -> None:
             + ". See Settings → Data status."
         )
 
-    panel = cut(full, window)
-    funding_window = cut(funding, window) if funding is not None else None
+    with loading_zone(2, "rates"):
+        panel = cut(full, window)
+        funding_window = cut(funding, window) if funding is not None else None
 
-    if view == "Snapshot":
-        _snapshot(spec, full, funding)
-    elif view == "Over time":
-        _over_time(spec, panel, funding_window)
-    elif view == "Factors":
-        _factors(panel)
-    else:
-        _moves(panel)
+        if view == "Snapshot":
+            _snapshot(spec, full, funding, params)
+        elif view == "Over time":
+            _over_time(spec, panel, funding_window, params)
+        elif view == "Factors":
+            _factors(panel, params)
+        else:
+            _moves(panel, params)

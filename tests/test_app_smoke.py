@@ -13,7 +13,7 @@ APP = str(Path(__file__).resolve().parents[1] / "app.py")
 
 INSPECTION_VIEWS = {
     "Rates": ("rates_view", ("Snapshot", "Over time", "Factors", "Moves")),
-    "Universe": (
+    "Summary & Data": (
         "univ_view",
         ("Overview", "Performance", "Correlation", "Single name"),
     ),
