@@ -21,7 +21,14 @@ def app(tmp_path, monkeypatch) -> AppTest:
     return at
 
 
+def _backtest(app: AppTest) -> None:
+    """Press Run backtest, if the results do not already match the settings."""
+    if any(button.key == "forge_run" for button in app.button):
+        app.button(key="forge_run").click().run()
+
+
 def _record(app: AppTest, name: str) -> None:
+    _backtest(app)
     app.session_state["run_name"] = name
     app.run()
     app.button(key="run_save").click().run()
@@ -53,6 +60,7 @@ def test_recording_keeps_the_settings_and_the_numbers(app: AppTest, tmp_path):
 
 def test_a_run_without_a_name_gets_one(app: AppTest, tmp_path):
     """Naming is not a reason to refuse: the run is named after what it is."""
+    _backtest(app)
     app.session_state["run_name"] = "   "
     app.run()
     app.button(key="run_save").click().run()

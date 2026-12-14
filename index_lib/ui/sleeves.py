@@ -1,18 +1,21 @@
 """
-Building the book: the portfolio, then its sleeves.
+Building the book: one row for the whole portfolio, then a line per sleeve.
 
 A sleeve is a semi-portfolio: its own names, its own construction method and
-settings, and a share of the book. One sleeve is a plain strategy; Add sleeve
-makes it a portfolio of them. Each sleeve is one line; its names and its rarer
-settings open from that line, so the page stays short however many there are.
+settings, and a share of the book. One sleeve is a plain strategy; Add makes it
+a portfolio of them. Each sleeve is one line; its names and its rarer settings
+open from that line, and everything rarer about the portfolio (the period,
+hedging, the volatility target) sits behind its settings button, so the page
+opens on the few choices that matter.
 """
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Sequence
 
 import pandas as pd
 import streamlit as st
+from streamlit.errors import StreamlitAPIException
 
 from index_lib.config import (
     asset_class_label,
@@ -42,12 +45,11 @@ from index_lib.strategy import (
 )
 from index_lib.ui import filters, grid, session
 from index_lib.ui.help_text import HELP
-from index_lib.ui.theme import section
 
 DEFAULT_CONSTITUENT_COUNT = 6
 
-#: The portfolio row on the grid: base, rebalance, start, end, settings (two
-#: columns, so it ends on the page edge like the sleeve lines' delete).
+#: The portfolio row on the grid: saved work, base, rebalance, period, settings
+#: (two columns, so it ends on the page edge like the sleeve lines' delete).
 PORTFOLIO = (1, 1, 1, 1, 2)
 
 
@@ -208,13 +210,10 @@ def _overlay_settings() -> OverlayConfig:
 
 
 def _currency_hedges(held: List[str], base: str) -> Dict[str, float]:
-    """One hedge ratio per foreign currency held, on the portfolio row's grid."""
+    """One hedge ratio per foreign currency held."""
     foreign = sorted({currency_of(t) for t in held} - {base})
-    if not foreign:
-        return {}
-    columns = grid.row(PORTFOLIO)
     return {
-        ccy: column.number_input(
+        ccy: st.number_input(
             f"{ccy} hedged (%)",
             key=f"forge_hedge_{ccy}",
             min_value=0.0,
@@ -223,23 +222,17 @@ def _currency_hedges(held: List[str], base: str) -> Dict[str, float]:
             value=0.0,
             help=HELP["currency_hedge"],
         )
-        for ccy, column in zip(foreign, columns)
+        for ccy in foreign
     }
 
 
 def _portfolio(data: UniverseData, held: List[str], several: bool, foreign: bool):
-    """Base currency, rebalance, period; the rest behind one settings button."""
-    base_col, rebalance_col, start_col, end_col, more_col = grid.row(PORTFOLIO)
-    base = (
-        base_col.segmented_control(
-            "Base currency",
-            options=list(BASE_CURRENCIES),
-            default=BASE_CURRENCIES[0],
-            key="forge_base_ccy",
-            help=HELP["base_ccy"],
-        )
-        or BASE_CURRENCIES[0]
-    )
+    """
+    One row: saved work, rebalance, the period and a settings button for the
+    rest (base currency, hedging, drift band, volatility target). Returns the portfolio settings, the overlay, and the
+    row's first column, which the Forge fills with its saved-work menu.
+    """
+    open_col, save_col, rebalance_col, period_col, more_col = grid.row(PORTFOLIO)
     rebalance = rebalance_col.selectbox(
         "Rebalance",
         key="forge_rebalance",
@@ -254,26 +247,57 @@ def _portfolio(data: UniverseData, held: List[str], several: bool, foreign: bool
     window_key = f"{first_day}_{last_day}_{session.held_names_key()}"
     first_priced = _first_priced(data, held)
     common_start = max(first_priced.values()).date() if first_priced else first_day
-    start = start_col.date_input(
-        "Start",
-        key=f"forge_start_{window_key}",
-        value=common_start,
-        min_value=first_day,
-        max_value=last_day,
+    start_key, end_key = f"forge_start_{window_key}", f"forge_end_{window_key}"
+
+    # The period reads as what it is; clicking it opens the two dates.
+    shown_start = st.session_state.get(start_key, common_start)
+    shown_end = st.session_state.get(end_key, last_day)
+    with period_col.popover(
+        f"{shown_start} → {shown_end}",
+        icon=":material/date_range:",
         help=HELP["start"],
-    )
-    end = end_col.date_input(
-        "End",
-        key=f"forge_end_{window_key}",
-        value=last_day,
-        min_value=first_day,
-        max_value=last_day,
-    )
+        width="stretch",
+    ):
+        start = st.date_input(
+            "Start",
+            key=start_key,
+            value=common_start,
+            min_value=first_day,
+            max_value=last_day,
+        )
+        end = st.date_input(
+            "End",
+            key=end_key,
+            value=last_day,
+            min_value=first_day,
+            max_value=last_day,
+        )
 
     band = cost = 0.0
+    hedges: Dict[str, float] = {}
     with more_col.popover(
-        ":material/tune:", help=HELP["portfolio_more"], width="stretch"
+        "", icon=":material/tune:", help=HELP["portfolio_more"], width="stretch"
     ):
+        base = (
+            st.segmented_control(
+                "Base currency",
+                options=list(BASE_CURRENCIES),
+                default=BASE_CURRENCIES[0],
+                key="forge_base_ccy",
+                help=HELP["base_ccy"],
+            )
+            or BASE_CURRENCIES[0]
+        )
+        if foreign:
+            hedges = _currency_hedges(held, base)
+            cost = st.number_input(
+                "Hedge cost (bp a year)",
+                key="forge_hedge_cost",
+                min_value=0.0,
+                step=5.0,
+                value=0.0,
+                help=HELP["hedge_cost"],
+            )
         if several:
             band = st.number_input(
                 "Drift band (%)",
@@ -284,26 +308,23 @@ def _portfolio(data: UniverseData, held: List[str], several: bool, foreign: bool
                 value=0.0,
                 help=HELP["band"],
             )
-        if foreign:
-            cost = st.number_input(
-                "Hedge cost (bp a year)",
-                key="forge_hedge_cost",
-                min_value=0.0,
-                step=5.0,
-                value=0.0,
-                help=HELP["hedge_cost"],
-            )
         overlay = _overlay_settings()
 
-    hedges = _currency_hedges(held, base)
-
+    # What the settings button hides, said in one line when it is not default.
     notes = []
+    if base != BASE_CURRENCIES[0]:
+        notes.append(f"in {base}")
     if overlay.enabled:
         notes.append(f"vol target {overlay.target_vol * 100:.0f}%")
-    if band:
-        notes.append(f"drift band {band:.1f}%")
+    hedged = {c: h for c, h in hedges.items() if h}
+    if hedged:
+        notes.append(
+            "hedged " + ", ".join(f"{c} {h:.0f}%" for c, h in sorted(hedged.items()))
+        )
     if cost:
         notes.append(f"hedge cost {cost:.0f} bp")
+    if band:
+        notes.append(f"drift band {band:.1f}%")
     late = sorted((d, name) for name, d in first_priced.items() if d.date() > start)
     if late:
         listed = ", ".join(f"{name} from {d.date()}" for d, name in late[:4])
@@ -312,15 +333,19 @@ def _portfolio(data: UniverseData, held: List[str], several: bool, foreign: bool
     if notes:
         st.caption(f":orange[{' · '.join(notes)}]")
 
-    return dict(
-        rebalance=rebalance,
-        start=str(start),
-        end=str(end),
-        base_currency=base,
-        currency_hedges_pct=hedges or None,
-        hedge_cost_bp=cost,
-        rebalance_band_pct=band or None,
-    ), overlay
+    return (
+        dict(
+            rebalance=rebalance,
+            start=str(start),
+            end=str(end),
+            base_currency=base,
+            currency_hedges_pct=hedges or None,
+            hedge_cost_bp=cost,
+            rebalance_band_pct=band or None,
+        ),
+        overlay,
+        (open_col, save_col),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -381,7 +406,22 @@ def _names_picker(sleeve: Dict[str, object], available: List[str]) -> None:
     if any(is_synthetic(t) for t in shown):
         st.caption(":gray[BETA · synthetic bonds]", help=HELP["beta"])
 
+    before = set(sleeve["names"])
     sleeve["names"] = [t for t in available if t in held]
+    # Only a change of names: the list is also put in the set's order here,
+    # which changes nothing that is drawn.
+    if set(sleeve["names"]) != before:
+        # The button that opens this list was drawn with the old count, and
+        # the sleeve notes with the old names: draw them again.
+        _redraw()
+
+
+def _redraw() -> None:
+    """Rerun the Strategy Forge alone when possible, else the whole page."""
+    try:
+        st.rerun(scope="fragment")
+    except StreamlitAPIException:
+        st.rerun()
 
 
 def _sleeve_settings(sleeve: Dict[str, object], base: str) -> None:
@@ -476,11 +516,14 @@ def _sleeve_row(
     *,
     several: bool,
 ) -> bool:
-    """One line: name, budget, method, names, settings, delete. True if deleted."""
+    """
+    One line: name, budget, method, names, settings, delete; a single sleeve is
+    method, names, settings and the Add menu. True if deleted.
+    """
     columns = iter(
         # Bottom-aligned: a labelled box beside unlabelled buttons must share
         # the box's baseline, not its centre.
-        grid.row((1, 1, 1, 1, 1, 1) if several else (3, 1, 2))
+        grid.row((1, 1, 1, 1, 1, 1) if several else (3, 1, 1, 1))
     )
 
     if several:
@@ -563,6 +606,8 @@ def _sleeve_row(
     ):
         _sleeve_settings(sleeve, base)
 
+    if not several:
+        _add_menu(next(columns), st.session_state[session.SLEEVES_KEY], several)
     if several:
         return next(columns).button(
             ":material/delete:",
@@ -573,40 +618,45 @@ def _sleeve_row(
     return False
 
 
-def _sleeve_actions(sleeves: List[Dict[str, object]], several: bool) -> None:
-    """Add sleeve, Add cash, By class: under the lines, on the sleeves' grid."""
-    add_col, cash_col, split_col, _ = grid.row((1, 1, 1, 3))
-    if add_col.button(
-        "Add sleeve",
-        key="forge_add",
+def _add_menu(container, sleeves: List[Dict[str, object]], several: bool) -> None:
+    """Add a sleeve, a cash sleeve, or split one sleeve by class: one menu."""
+    with container.popover(
+        "Add" if several else "",
         icon=":material/add:",
+        help=HELP["sleeves"],
         width="stretch",
-        help=HELP["add_sleeve"],
     ):
-        _add_sleeve(sleeves)
-        st.rerun()
-    if not any(s["cash"] for s in sleeves) and cash_col.button(
-        "Add cash",
-        key="forge_add_cash",
-        icon=":material/savings:",
-        width="stretch",
-        help=HELP["cash_sleeve"],
-    ):
-        _add_cash(sleeves)
-        st.rerun()
-    if (
-        not several
-        and len(classes_present(sleeves[0]["names"])) > 1
-        and split_col.button(
-            "By class",
-            key="forge_split",
-            icon=":material/call_split:",
+        if st.button(
+            "Add sleeve",
+            key="forge_add",
+            icon=":material/add:",
             width="stretch",
-            help=HELP["split"],
-        )
-    ):
-        st.session_state[session.SLEEVES_KEY] = _split_by_class(sleeves[0])
-        st.rerun()
+            help=HELP["add_sleeve"],
+        ):
+            _add_sleeve(sleeves)
+            st.rerun()
+        if not any(s["cash"] for s in sleeves) and st.button(
+            "Add cash",
+            key="forge_add_cash",
+            icon=":material/savings:",
+            width="stretch",
+            help=HELP["cash_sleeve"],
+        ):
+            _add_cash(sleeves)
+            st.rerun()
+        if (
+            not several
+            and len(classes_present(sleeves[0]["names"])) > 1
+            and st.button(
+                "One sleeve per asset class",
+                key="forge_split",
+                icon=":material/call_split:",
+                width="stretch",
+                help=HELP["split"],
+            )
+        ):
+            st.session_state[session.SLEEVES_KEY] = _split_by_class(sleeves[0])
+            st.rerun()
 
 
 def _sleeve_notes(sleeves: List[Dict[str, object]], several: bool) -> None:
@@ -660,10 +710,11 @@ def _strategy(sleeve: Dict[str, object], **portfolio) -> StrategyConfig:
 
 def render(
     data: UniverseData, universe_key: str, available: List[str]
-) -> Tuple[UniverseSelection, Optional[StrategyConfig], OverlayConfig]:
+):
     """
-    Draw the portfolio and its sleeves; return the holdings, the strategy and
-    the overlay. The strategy is None when there is nothing to run.
+    Draw the portfolio and its sleeves; return the holdings, the strategy, the
+    overlay, and the place on the portfolio row kept for saved work. The
+    strategy is None when there is nothing to run.
     """
     sleeves = _sleeves(available, universe_key)
     several = len(sleeves) > 1
@@ -679,11 +730,8 @@ def render(
         st.session_state.get("forge_base_ccy", "USD") != "USD"
     )
 
-    section("Portfolio", help=HELP["portfolio"])
-    portfolio, overlay = _portfolio(data, held, several, foreign_any)
+    portfolio, overlay, saved_slot = _portfolio(data, held, several, foreign_any)
     base = portfolio["base_currency"]
-
-    section("Sleeves", help=HELP["sleeves"])
 
     if several:
         for column, label in zip(
@@ -702,7 +750,9 @@ def render(
         ]
         st.rerun()
 
-    _sleeve_actions(sleeves, several)
+    if several:
+        add_col, _ = grid.row((1, 5))
+        _add_menu(add_col, sleeves, several)
     _sleeve_notes(sleeves, several)
 
     funded = [
@@ -714,12 +764,12 @@ def render(
         universe=universe_key, constituents=session.held_names()
     )
     if not funded:
-        return selection, None, overlay
+        return selection, None, overlay, saved_slot
     if len(funded) == 1:
         selection = UniverseSelection.from_ui(
             universe=universe_key, constituents=funded[0]["names"]
         )
-        return selection, _strategy(funded[0], **portfolio), overlay
+        return selection, _strategy(funded[0], **portfolio), overlay, saved_slot
 
     # Sleeve names key the budgets, so they must differ.
     seen: Dict[str, int] = {}
@@ -738,4 +788,9 @@ def render(
         )
         for s in funded
     ]
-    return selection, _strategy(funded[0], sleeves=parts, **portfolio), overlay
+    return (
+        selection,
+        _strategy(funded[0], sleeves=parts, **portfolio),
+        overlay,
+        saved_slot,
+    )

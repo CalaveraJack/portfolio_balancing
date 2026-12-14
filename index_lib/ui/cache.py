@@ -76,7 +76,9 @@ def data_token(data: UniverseData) -> str:
     return data.vintage
 
 
-@st.cache_data(show_spinner="Running backtest...")
+# No spinner: the Forge covers its results with its own loading cover, and a
+# spinner would push the page down while it shows.
+@st.cache_data(show_spinner=False)
 def run_backtest(
     _data: UniverseData,
     _rates: RatesInspectorData,

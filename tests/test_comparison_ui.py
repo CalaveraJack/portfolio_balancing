@@ -20,7 +20,14 @@ def app(tmp_path, monkeypatch) -> AppTest:
     return at
 
 
+def _backtest(app: AppTest) -> None:
+    """Press Run backtest, if the results do not already match the settings."""
+    if any(button.key == "forge_run" for button in app.button):
+        app.button(key="forge_run").click().run()
+
+
 def _record(app: AppTest, name: str) -> None:
+    _backtest(app)
     app.session_state["run_name"] = name
     app.run()
     app.button(key="run_save").click().run()
@@ -72,7 +79,7 @@ def test_a_stock_can_stand_in_as_a_benchmark(app: AppTest, tmp_path):
         if "Kind" in getattr(frame.value, "columns", [])
     ]
     assert kinds, "no comparison table rendered"
-    assert set(kinds[0]["Kind"]) == {"run", "stock"}
+    assert set(kinds[0]["Kind"]) == {"saved result", "stock"}
 
 
 def _an_uncached_benchmark() -> str:

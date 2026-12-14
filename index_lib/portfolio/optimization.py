@@ -249,7 +249,15 @@ def _run_slsqp(
     optimizer_form: str,
     net_exposure: float,
     max_gross_exposure: float,
+    jac=None,
 ) -> object:
+    """
+    Minimise under the budget (and, long-short, the gross) constraint.
+
+    Without ``jac`` SLSQP estimates the gradient by finite differences: one
+    extra objective call per name at every step, which on a few hundred names
+    is most of the run. Pass it when the gradient is known in closed form.
+    """
     max_gross_exposure = max(float(max_gross_exposure), abs(float(net_exposure)))
 
     x0 = _initial_weights(
@@ -259,12 +267,12 @@ def _run_slsqp(
         max_gross_exposure=max_gross_exposure,
     )
 
-    constraints = [
-        {
-            "type": "eq",
-            "fun": lambda w: np.sum(w) - float(net_exposure),
-        }
-    ]
+    budget = {"type": "eq", "fun": lambda w: np.sum(w) - float(net_exposure)}
+    if jac is not None:
+        # Only alongside an exact objective gradient: for the others the
+        # search path, and so where a non-convex problem settles, stays as is.
+        budget["jac"] = lambda w: np.ones_like(w)
+    constraints = [budget]
 
     if optimizer_form == "long_short":
         constraints.append(
@@ -277,6 +285,7 @@ def _run_slsqp(
     return minimize(
         objective,
         x0=x0,
+        jac=jac,
         method="SLSQP",
         bounds=bounds,
         constraints=constraints,
@@ -343,6 +352,10 @@ def calc_min_var_weights(
     def obj(w):
         return _portfolio_variance(w, cov_values)
 
+    def grad(w):
+        # d(w'Σw)/dw = (Σ + Σ')w = 2Σw, Σ being symmetric.
+        return 2.0 * (cov_values @ w)
+
     res = _run_slsqp(
         obj,
         n=len(tickers),
@@ -350,6 +363,7 @@ def calc_min_var_weights(
         optimizer_form=optimizer_form,
         net_exposure=net_exposure,
         max_gross_exposure=max_gross_exposure,
+        jac=grad,
     )
 
     if not res.success:

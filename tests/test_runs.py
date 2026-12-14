@@ -182,3 +182,23 @@ def test_an_empty_backtest_is_not_recorded(parts, data, tmp_path):
 def test_a_missing_run_is_reported(tmp_path):
     with pytest.raises(runs.RunError, match="No saved run"):
         runs.load_record("nope", directory=tmp_path)
+
+
+def test_two_runs_of_one_name_saved_together_are_both_kept(parts, data, tmp_path):
+    # Saved within the same second, they would share an id and the second
+    # would overwrite the first.
+    first = _save(parts, data, tmp_path, name="Same")
+    second = _save(parts, data, tmp_path, name="Same")
+
+    assert first.run_id != second.run_id
+    assert len(runs.list_runs(directory=tmp_path)) == 2
+
+
+def test_runs_of_one_name_get_labels_a_picker_can_tell_apart(parts, data, tmp_path):
+    first = _save(parts, data, tmp_path, name="Same")
+    second = _save(parts, data, tmp_path, name="Same")
+
+    labels = runs.unique_labels(runs.list_runs(directory=tmp_path), lambda r: r.name)
+
+    # The older keeps the plain name, so saving more never relabels it.
+    assert labels == {first.run_id: "Same", second.run_id: "Same (2)"}

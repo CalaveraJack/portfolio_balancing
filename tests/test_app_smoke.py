@@ -110,9 +110,74 @@ def test_sleeves_split_add_and_run_in_another_currency():
     _clean(at)
 
 
+def _backtest(app: AppTest) -> None:
+    """Press Run backtest, if the results do not already match the settings."""
+    if any(button.key == "forge_run" for button in app.button):
+        app.button(key="forge_run").click().run()
+
+
+def test_the_backtest_runs_only_when_asked(app: AppTest):
+    """Changing a setting dims the old results; only the button recomputes."""
+    assert "_forge_backtest" not in app.session_state
+    assert any(button.key == "forge_run" for button in app.button)
+
+    app.button(key="forge_run").click().run()
+    _clean(app)
+    first = app.session_state["_forge_backtest"]
+    assert any(button.key == "forge_run_fresh" for button in app.button)
+
+    app.session_state["forge_rebalance"] = "weekly"
+    app.run()
+    _clean(app)
+    assert app.session_state["_forge_backtest"] is first
+    assert any(button.key == "forge_run" for button in app.button)
+
+    app.button(key="forge_run").click().run()
+    _clean(app)
+    assert app.session_state["_forge_backtest"] is not first
+    assert any(button.key == "forge_run_fresh" for button in app.button)
+
+
+def test_holdings_skip_a_cash_sleeve(app: AppTest):
+    """A cash sleeve has a budget but no names, so it gets no holdings view."""
+    app.button(key="forge_add").click().run()
+    app.button(key="forge_add_cash").click().run()
+    _backtest(app)
+    _clean(app)
+
+    app.session_state["forge_view"] = "Holdings"
+    app.run()
+    _clean(app)
+    (pills,) = [c for c in app.get("button_group") if c.key == "forge_holdings_view"]
+    assert "Cash" not in pills.options
+    for option in pills.options:
+        app.session_state["forge_holdings_view"] = option
+        app.run()
+        _clean(app)
+
+
 def test_monte_carlo_button_runs(app: AppTest):
+    _backtest(app)
+    app.session_state["forge_view"] = "Simulation"
+    app.run()
     app.button(key="mc_run").click().run()
     _clean(app)
+    assert app.session_state["mc_result"] is not None
+
+
+def test_every_forge_view_renders(app: AppTest):
+    """Each results sub-tab, and each view inside it, draws without an error."""
+    _backtest(app)
+    for view in ("Performance", "Holdings", "Risk", "Simulation"):
+        app.session_state["forge_view"] = view
+        app.run()
+        _clean(app)
+
+    app.session_state["forge_view"] = "Risk"
+    for risk_view in ("Exposure", "Asset classes", "Concentration", "Turnover", "Drawdowns"):
+        app.session_state["forge_risk_view"] = risk_view
+        app.run()
+        _clean(app)
 
 
 def test_notes_render_emphasis_rather_than_asterisks(app: AppTest):

@@ -1,16 +1,18 @@
 """
 Strategy Forge tab: build a strategy, read its results, keep it.
 
-Top to bottom: a toolbar for saved work; holdings and construction beside the
-latest weights; the backtest, with the button that records it; diagnostics;
-and Monte Carlo, closed until wanted. Anything that needs explaining has an
-info button rather than a paragraph on the page.
+Top: the build, one row for the portfolio (with saved work on its left) and a
+line per sleeve. Below: the results, one view at a time behind underlined
+sub-tabs (performance, holdings, risk, simulation), with recording the run and
+the view's rarer settings on the right of that bar, as on Data Inspection.
+While a change is being computed the results are covered by the loading
+triangle rather than redrawn in view.
 """
 
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import Dict, Optional, Sequence, Tuple
+from typing import Dict, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -28,14 +30,30 @@ from index_lib.strategy import (
     method_name,
 )
 from index_lib.ui import cache, figures, grid, session, sleeves, tables
+from index_lib.ui.formatting import fmt_pct
 from index_lib.ui.help_text import HELP, MC_METHOD_HELP
-from index_lib.ui.theme import SERIES_COLORS, note, plot, screen, section
+from index_lib.ui.theme import (
+    empty_state,
+    SERIES_COLORS,
+    kpis,
+    loading_zone,
+    note,
+    plot,
+    screen,
+    subnav,
+)
 
 MC_SESSION_KEY = "mc_result"
 OPEN_RUN_KEY = "_open_run"
+#: The last backtest the user ran: what it was run on, and what it gave.
+BACKTEST_KEY = "_forge_backtest"
+#: The button that runs it.
+RUN_KEY = "forge_run"
+
+VIEWS = ("Performance", "Holdings", "Risk", "Simulation")
 
 # ---------------------------------------------------------------------------
-# Saved work: library and recorded runs
+# Saved work: strategies (the settings) and saved results
 # ---------------------------------------------------------------------------
 
 
@@ -81,77 +99,71 @@ def _describe(saved: library.SavedStrategy) -> str:
     return label
 
 
-def _describe_run(saved: Sequence[runs.RunRecord], run_id: str) -> str:
-    for record in saved:
-        if record.run_id == run_id:
-            taken = record.created_at[:16].replace("T", " ")
-            return f"{record.name} — {record.period} · taken {taken}"
-    return run_id
+def _describe_run(record: runs.RunRecord) -> str:
+    taken = record.created_at[:16].replace("T", " ")
+    # Default names already carry the period; say it only once.
+    label = record.name
+    if record.period not in label:
+        label += f" · {record.period}"
+    return f"{label} · saved {taken}"
 
 
-def _saved_popover(selection: UniverseSelection) -> None:
-    """Strategies and recorded runs: everything kept, in one place."""
-    with st.popover("Saved", icon=":material/folder_open:", width="stretch"):
-        strategies_tab, runs_tab = st.tabs(["Strategies", "Runs"])
-        with strategies_tab:
-            _library_panel(selection)
-        with runs_tab:
-            _runs_panel()
-
-
-def _library_panel(selection: UniverseSelection) -> None:
-    saved = library.list_templates()
-    if saved:
+def _open_popover() -> None:
+    """
+    Load a saved strategy. Once one is loaded the button says which, so there
+    is no separate line for it.
+    """
+    loaded = session.loaded_name()
+    with st.popover(
+        f"Strategy: {loaded}" if loaded else "Load strategy",
+        icon=":material/folder_open:",
+        help=HELP["open"],
+        width="stretch",
+    ):
+        saved = library.list_templates()
+        if not saved:
+            st.caption(
+                "No saved strategies yet. **Save strategy** keeps the settings above."
+            )
+            return
         st.selectbox(
-            "Saved",
+            "Saved strategies",
             key="lib_selected",
             options=[s.name for s in saved],
             format_func=lambda n: next((_describe(s) for s in saved if s.name == n), n),
         )
         load_btn, delete_btn = st.columns(2)
-        load_btn.button("Open", key="lib_load", width="stretch")
+        load_btn.button("Load", key="lib_load", width="stretch", type="primary")
         delete_btn.button("Delete", key="lib_delete", width="stretch")
-        st.divider()
-
-    st.text_input("Name", key="lib_name", placeholder="e.g. Sixty-forty")
-    st.text_input(
-        "Description (optional)",
-        key="lib_description",
-        placeholder="What is this for?",
-    )
-    keep_stocks = st.toggle(
-        f"Also save the {len(selection)} selected names",
-        key="lib_save_stocks",
-        help=(
-            "Off: a strategy, the settings alone, which runs on any stock "
-            "set. On: a portfolio, the settings plus these names; reopening "
-            "it restores both. Neither keeps the dates."
-        ),
-    )
-    st.button(
-        "Save portfolio" if keep_stocks else "Save strategy",
-        key="lib_save",
-        width="stretch",
-        type="primary",
-    )
 
 
-def _runs_panel() -> None:
-    saved = runs.list_runs()
-    if not saved:
-        st.caption("No runs yet. Record one under the backtest.")
-        return
-
-    st.selectbox(
-        "Recorded runs",
-        key="run_selected",
-        options=[r.run_id for r in saved],
-        format_func=lambda rid: _describe_run(saved, rid),
-        label_visibility="collapsed",
-    )
-    open_btn, drop_btn = st.columns(2)
-    open_btn.button("Open", key="run_open", width="stretch")
-    drop_btn.button("Delete", key="run_delete", width="stretch")
+def _save_popover(selection: UniverseSelection) -> None:
+    """Keep the settings above: alone as a strategy, with the names as a portfolio."""
+    with st.popover(
+        "Save strategy", icon=":material/save:", help=HELP["save"], width="stretch"
+    ):
+        st.text_input("Name", key="lib_name", placeholder="e.g. Sixty-forty")
+        st.text_input(
+            "Description (optional)",
+            key="lib_description",
+            placeholder="What is this for?",
+        )
+        keep_stocks = st.toggle(
+            f"Also save the {len(selection)} selected names",
+            key="lib_save_stocks",
+            help=(
+                "Off: a strategy, the settings alone, which runs on any stock "
+                "set. On: a portfolio, the settings plus these names; opening "
+                "it restores both. Neither keeps the dates."
+            ),
+        )
+        st.button(
+            "Save portfolio" if keep_stocks else "Save strategy",
+            key="lib_save",
+            width="stretch",
+            type="primary",
+            icon=":material/save:",
+        )
 
 
 def _handle_library_actions(
@@ -253,15 +265,10 @@ def _default_run_name(cfg: StrategyConfig) -> str:
     return f"{base} · {cfg.start} to {cfg.end}"
 
 
-def _handle_run_actions(
-    config: StrategyConfig,
-    overlay: OverlayConfig,
-    selection: UniverseSelection,
-    result: runner.BacktestResult,
-    data_mode: str,
-    data_vintage: str,
-) -> None:
-    if st.session_state.get("run_save"):
+def _handle_run_actions(ran, data_mode: str, data_vintage: str) -> None:
+    """Act on the run buttons. Recording keeps the last backtest, as shown."""
+    if st.session_state.get("run_save") and ran is not None:
+        config = ran["cfg"]
         # No name is no reason to refuse: the run gets one from what it is.
         name = (st.session_state.get("run_name") or "").strip() or _default_run_name(
             config
@@ -269,14 +276,14 @@ def _handle_run_actions(
         try:
             runs.save_run(
                 name,
-                result,
+                ran["result"],
                 config,
-                overlay,
-                selection,
+                ran["overlay"],
+                ran["selection"],
                 data_mode=data_mode,
                 data_vintage=data_vintage,
             )
-            session.flash("success", f"Recorded **{name}**.")
+            session.flash("success", f"Results saved as **{name}**.")
         except (runs.RunError, library.TemplateError) as exc:
             session.flash("error", str(exc))
 
@@ -290,7 +297,7 @@ def _handle_run_actions(
         run_id = st.session_state.get("run_selected")
 
         if runs.delete_run(run_id):
-            session.flash("success", "Deleted that run.")
+            session.flash("success", "Deleted those saved results.")
             if st.session_state.get(OPEN_RUN_KEY) == run_id:
                 st.session_state.pop(OPEN_RUN_KEY, None)
 
@@ -299,8 +306,8 @@ def _handle_run_actions(
 
 
 def _resolve_open_run(
-    live: runner.BacktestResult, data_vintage: str
-) -> Tuple[runner.BacktestResult, Optional[runs.RunRecord]]:
+    live: Optional[runner.BacktestResult], data_vintage: str
+) -> Tuple[Optional[runner.BacktestResult], Optional[runs.RunRecord]]:
     """
     Decide what the page shows: the live backtest, or a recorded one.
 
@@ -319,7 +326,7 @@ def _resolve_open_run(
         return live, None
 
     header, close_col = grid.row((4, 2))
-    header.info(f"Showing the recorded run **{record.name}** ({record.period}).")
+    header.info(f"Showing saved results **{record.name}** ({record.period}).")
     if close_col.button("Back to live", key="run_close", width="stretch"):
         st.session_state.pop(OPEN_RUN_KEY, None)
         st.rerun()
@@ -328,7 +335,8 @@ def _resolve_open_run(
         return stored, record
 
     st.warning(
-        "The price data has been refreshed since this run was recorded.",
+        "The price data has been refreshed since this run was recorded, "
+        "or it was recorded on another asset set.",
         icon="⚠️",
     )
     keep_col, rerun_col = st.columns(2)
@@ -355,56 +363,140 @@ def _resolve_open_run(
 # ---------------------------------------------------------------------------
 
 
-def _record_controls(cfg: StrategyConfig) -> None:
-    """Record the run where its numbers are, not above them."""
-    name_col, button_col = grid.row((4, 2))
-    name_col.text_input(
-        "Run name",
-        key="run_name",
-        placeholder=_default_run_name(cfg),
-        label_visibility="collapsed",
+def _snapshots_popover(ran, can_take: bool) -> None:
+    """
+    Saved results: a backtest's numbers kept exactly as they are, to reopen
+    here or set side by side in Compare. Save the backtest on screen, or open
+    one saved earlier.
+    """
+    with st.popover(
+        "Save results", icon=":material/bookmark_add:", help=HELP["save_results"]
+    ):
+        if can_take:
+            st.caption(
+                "Keeps these results exactly as they are now, to reopen later "
+                "or compare in the Compare tab."
+            )
+            st.text_input(
+                "Name",
+                key="run_name",
+                placeholder=_default_run_name(ran["cfg"]),
+            )
+            st.button(
+                "Save these results",
+                key="run_save",
+                width="stretch",
+                type="primary",
+                icon=":material/bookmark_add:",
+            )
+        else:
+            st.caption("Run the backtest first; then its results can be saved.")
+
+        saved = runs.list_runs()
+        if not saved:
+            return
+        st.divider()
+        labels = runs.unique_labels(saved, _describe_run)
+        st.selectbox(
+            "Saved results",
+            key="run_selected",
+            options=[r.run_id for r in saved],
+            format_func=lambda rid: labels.get(rid, rid),
+        )
+        open_btn, drop_btn = st.columns(2)
+        open_btn.button("Open", key="run_open", width="stretch")
+        drop_btn.button("Delete", key="run_delete", width="stretch")
+
+
+def _results_bar():
+    """
+    The results' sub-tabs, with Save results and the run button on the right.
+    Returns the view and the two places the tools go, which are filled once
+    it is known whether a backtest is being run.
+    """
+    with st.container(key="forge-bar"):
+        nav_col, tools_col = st.columns([3, 2], vertical_alignment="bottom")
+        with nav_col:
+            view = subnav("Results", VIEWS, key="forge_view")
+        with tools_col.container(
+            horizontal=True,
+            horizontal_alignment="right",
+            vertical_alignment="bottom",
+            key="forge-tools",
+        ):
+            record_slot = st.empty()
+            run_slot = st.empty()
+    return view, record_slot, run_slot
+
+
+#: The run button in each state: label, icon, whether it can be pressed, help.
+RUN_BUTTON = {
+    "none": ("Run backtest", ":material/play_arrow:", True, HELP["run_backtest"]),
+    "stale": ("Run backtest", ":material/play_arrow:", True, HELP["run_stale"]),
+    "running": ("Backtesting", ":material/hourglass_top:", False, None),
+    "fresh": ("Up to date", ":material/check:", False, HELP["run_fresh"]),
+}
+
+
+def _run_button(slot, state: str) -> None:
+    """
+    The one button that runs the backtest. It asks to be pressed while the
+    results are missing or out of date, and stands down once they match the
+    settings; the state is in its container's key, for the stylesheet.
+    """
+    label, icon, live, help_text = RUN_BUTTON[state]
+    with slot.container(
+        key=f"forge-run-{state}", horizontal=True, horizontal_alignment="right"
+    ):
+        st.button(
+            label,
+            key=RUN_KEY if live else f"{RUN_KEY}_{state}",
+            icon=icon,
+            disabled=not live,
+            help=help_text,
+        )
+
+
+def _leverage(result: runner.BacktestResult) -> Optional[pd.Series]:
+    if result.overlay is not None and "leverage" in result.overlay:
+        return result.overlay["leverage"]
+    return None
+
+
+def _render_performance(result: runner.BacktestResult) -> None:
+    """The five numbers worth a glance, the index and how far it fell."""
+    stats = result.stats
+    sharpe = stats.get("sharpe_0rf")
+    kpis(
+        [
+            ("Total return", fmt_pct(stats.get("total_return")), None, HELP["backtest"]),
+            ("CAGR", fmt_pct(stats.get("cagr"))),
+            ("Ann. vol", fmt_pct(stats.get("vol_ann"))),
+            (
+                "Sharpe",
+                "-" if sharpe is None or pd.isna(sharpe) else f"{float(sharpe):.2f}",
+                None,
+                "Against a zero risk-free rate.",
+            ),
+            ("Max drawdown", fmt_pct(stats.get("max_drawdown"))),
+        ],
+        key="forge-performance",
     )
-    button_col.button(
-        "Record run",
-        key="run_save",
+    plot(
+        figures.make_line_fig(
+            "Index level", result.index_level, "Index level", height=360
+        ),
         width="stretch",
-        icon=":material/bookmark_add:",
-        help=HELP["record"],
     )
-
-
-def _render_backtest(
-    result: runner.BacktestResult, cfg: StrategyConfig, recording: bool
-) -> None:
-    section("Backtest", help=HELP["backtest"])
-
-    if recording:
-        _record_controls(cfg)
-
-    stats_col, chart_col = grid.row((2, 4), vertical_alignment="top")
-
-    with stats_col:
-        leverage = (
-            result.overlay["leverage"]
-            if result.overlay is not None and "leverage" in result.overlay
-            else None
-        )
-        st.dataframe(
-            tables.book_numbers_frame(
-                result.stats,
-                diagnostics.summary(result.daily_weights, result.index_level, leverage),
-            ),
-            hide_index=True,
-            width="stretch",
-        )
-
-    with chart_col:
-        plot(
-            figures.make_line_fig(
-                "Index Level", result.index_level, "Index level", height=320
-            ),
-            width="stretch",
-        )
+    plot(
+        figures.make_line_fig(
+            "Drawdown",
+            diagnostics.drawdown_series(result.index_level),
+            "Drawdown",
+            height=240,
+        ),
+        width="stretch",
+    )
 
 
 #: Colour follows the part, never its rank, so it keeps its colour whichever
@@ -499,14 +591,24 @@ def _render_holdings(result: runner.BacktestResult, cfg: StrategyConfig) -> None
     What the book holds: now, and at every rebalance. The book as sleeves, or
     one sleeve as its names; a single strategy shows its names.
     """
-    section("Holdings", help=HELP["holdings"])
     has_sleeves = result.sleeve_weights is not None and not result.sleeve_weights.empty
 
     contrib = diagnostics.contributions(result, cfg)
     foreign = not contrib.empty and (contrib["currency"] != cfg.base_currency).any()
-    options = ["Book", *(result.sleeve_weights.columns if has_sleeves else [])]
+    # Only sleeves that hold names have holdings to show: a cash sleeve has a
+    # budget, but nothing inside it.
+    held = (
+        set(result.sleeve_holdings.columns.get_level_values(0))
+        if has_sleeves and result.sleeve_holdings is not None
+        else set()
+    )
+    sleeves = result.sleeve_weights.columns if has_sleeves else []
+    options = ["Book", *(name for name in sleeves if name in held)]
     if foreign:
         options.append("Currency")
+    # A pick from another backtest may name a sleeve this one does not have.
+    if st.session_state.get("forge_holdings_view") not in options:
+        st.session_state.pop("forge_holdings_view", None)
 
     view = "Book"
     if len(options) > 1:
@@ -517,10 +619,22 @@ def _render_holdings(result: runner.BacktestResult, cfg: StrategyConfig) -> None
                 default="Book",
                 key="forge_holdings_view",
                 label_visibility="collapsed",
+                help=HELP["holdings"],
             )
             or "Book"
         )
 
+    with loading_zone(2, "forge-holdings"):
+        _holdings_view(result, cfg, contrib, view, has_sleeves)
+
+
+def _holdings_view(
+    result: runner.BacktestResult,
+    cfg: StrategyConfig,
+    contrib: pd.DataFrame,
+    view: str,
+    has_sleeves: bool,
+) -> None:
     if view == "Currency":
         _render_currency(contrib, cfg.base_currency, has_sleeves)
         return
@@ -601,107 +715,119 @@ def _optimizer_summary(diagnostics_frame: pd.DataFrame) -> str:
     return f"What the optimizer did · {solved} of {total} rebalances solved"
 
 
-def _render_diagnostics(result: runner.BacktestResult, cfg: StrategyConfig) -> None:
-    """Is it concentrated, is it shorting, is exposure stable, what hurt it."""
-    section("Diagnostics")
+@st.cache_data(show_spinner=False, max_entries=24)
+def _risk_numbers(
+    daily_weights: pd.DataFrame,
+    index_level: pd.Series,
+    leverage: Optional[pd.Series],
+) -> Dict[str, object]:
+    """
+    Everything the Risk view shows, worked out once per backtest: the first
+    visit pays for all of its charts, and every switch after that is free.
+    """
+    return {
+        "summary": diagnostics.summary(daily_weights, index_level, leverage),
+        "Exposure": diagnostics.exposure_history(daily_weights, leverage),
+        "Asset classes": allocation.class_weights(daily_weights),
+        "Concentration": diagnostics.concentration_history(daily_weights),
+        "Turnover": diagnostics.turnover_history(daily_weights),
+        "Drawdowns": diagnostics.drawdown_periods(index_level),
+    }
 
-    leverage = (
-        result.overlay["leverage"]
-        if result.overlay is not None and "leverage" in result.overlay
-        else None
-    )
-    summary = diagnostics.summary(result.daily_weights, result.index_level, leverage)
+
+def _render_risk(result: runner.BacktestResult, cfg: StrategyConfig) -> None:
+    """Is it concentrated, is it shorting, is exposure stable, what hurt it."""
+    numbers = _risk_numbers(result.daily_weights, result.index_level, _leverage(result))
+    summary = numbers["summary"]
     if not summary:
         note("No weights to inspect.")
         return
 
-    charts = st.container()
+    items = [
+        ("Avg net exposure", fmt_pct(summary.get("avg_net_exposure"))),
+        ("Effective names", f"{summary.get('avg_effective_names', 0):.1f}"),
+        ("Top 5 share", fmt_pct(summary.get("avg_top_5")), None, HELP["concentration"]),
+        ("Turnover p.a.", fmt_pct(summary.get("annual_turnover"))),
+    ]
+    if summary.get("is_shorting"):
+        items += [
+            ("Avg gross exposure", fmt_pct(summary.get("avg_gross_exposure"))),
+            ("Avg short", fmt_pct(summary.get("avg_short_notional"))),
+        ]
+    kpis(items, key="forge-risk")
 
-    with charts:
-        names = ["Exposure", "Asset classes", "Concentration", "Turnover", "Drawdowns"]
-        if result.overlay is not None:
-            names.append("Overlay")
-        tabs = dict(zip(names, st.tabs(names)))
+    names = ["Exposure", "Asset classes", "Concentration", "Turnover", "Drawdowns"]
+    if result.overlay is not None:
+        names.append("Overlay")
+    if st.session_state.get("forge_risk_view") not in names:
+        st.session_state.pop("forge_risk_view", None)
+    view = (
+        st.segmented_control(
+            "Risk view",
+            options=names,
+            default=names[0],
+            key="forge_risk_view",
+            label_visibility="collapsed",
+        )
+        or names[0]
+    )
 
-        with tabs["Asset classes"]:
-            mix = allocation.class_weights(result.daily_weights)
-            plot(
-                figures.make_stacked_area_figure(
-                    mix,
-                    title="Weight by asset class",
-                    colors=_part_colors(mix.columns),
-                ),
-                width="stretch",
-            )
-
-        if "Overlay" in tabs:
-            with tabs["Overlay"]:
-                _render_overlay(result)
-
-        exposure_tab = tabs["Exposure"]
-        concentration_tab = tabs["Concentration"]
-        turnover_tab = tabs["Turnover"]
-        drawdown_tab = tabs["Drawdowns"]
-
-        with exposure_tab:
+    with loading_zone(2, "forge-risk"):
+        if view == "Exposure":
             plot(
                 figures.make_multi_line_fig(
                     "Exposure",
-                    diagnostics.exposure_history(result.daily_weights, leverage),
+                    numbers["Exposure"],
                     ["net", "gross", "long", "short"],
                     "Weight",
                 ),
                 width="stretch",
             )
-
-        with concentration_tab:
+        elif view == "Asset classes":
+            mix = numbers["Asset classes"]
+            plot(
+                figures.make_stacked_area_figure(
+                    mix, title="Weight by asset class", colors=_part_colors(mix.columns)
+                ),
+                width="stretch",
+            )
+        elif view == "Concentration":
             plot(
                 figures.make_multi_line_fig(
                     "Concentration",
-                    diagnostics.concentration_history(result.daily_weights),
+                    numbers["Concentration"],
                     ["top_5", "hhi"],
                     "Share of book",
                 ),
                 width="stretch",
             )
-            st.caption("top_5 and hhi", help=HELP["concentration"])
-
-        with turnover_tab:
+        elif view == "Turnover":
             plot(
                 figures.make_line_fig(
                     "One-way turnover",
-                    diagnostics.turnover_history(result.daily_weights),
+                    numbers["Turnover"],
                     "Fraction traded",
                 ),
                 width="stretch",
             )
-
-        with drawdown_tab:
-            plot(
-                figures.make_line_fig(
-                    "Drawdown",
-                    diagnostics.drawdown_series(result.index_level),
-                    "Drawdown",
-                ),
-                width="stretch",
-            )
+        elif view == "Drawdowns":
             st.dataframe(
-                tables.drawdown_periods_frame(
-                    diagnostics.drawdown_periods(result.index_level)
-                ),
+                tables.drawdown_periods_frame(numbers["Drawdowns"]),
                 hide_index=True,
                 width="stretch",
             )
+        else:
+            _render_overlay(result)
 
-    if not result.optimizer.empty:
-        with st.expander(_optimizer_summary(result.optimizer)):
-            st.caption("Reported by the solver", help=HELP["optimizer"])
-            st.dataframe(
-                tables.optimizer_frame(result.optimizer),
-                hide_index=True,
-                width="stretch",
-                height=320,
-            )
+        if not result.optimizer.empty:
+            with st.expander(_optimizer_summary(result.optimizer)):
+                st.caption("Reported by the solver", help=HELP["optimizer"])
+                st.dataframe(
+                    tables.optimizer_frame(result.optimizer),
+                    hide_index=True,
+                    width="stretch",
+                    height=320,
+                )
 
 
 # ---------------------------------------------------------------------------
@@ -709,73 +835,115 @@ def _render_diagnostics(result: runner.BacktestResult, cfg: StrategyConfig) -> N
 # ---------------------------------------------------------------------------
 
 
-def _mc_controls(cfg: StrategyConfig) -> MonteCarloConfig:
+def _mc_controls(cfg: StrategyConfig) -> Tuple[MonteCarloConfig, bool]:
+    """
+    The horizon and Run on the page; how many paths, how they are drawn, the
+    funding model and the tail in the menu next to them.
+    """
     engines = _mc_engines(cfg)
 
-    sims_col, horizon_col, engine_col, funding_col, alpha_col = st.columns(5)
-
-    num_sim = sims_col.number_input(
-        "Simulations", key="mc_num_sim", min_value=100, step=100, value=1000
-    )
-    horizon = horizon_col.number_input(
-        "Horizon (days)", key="mc_horizon", min_value=20, step=10, value=252
-    )
-    mc_engine = engine_col.selectbox(
-        "Method",
-        key="mc_engine",
-        options=list(engines),
-        format_func=lambda key: engines[key],
-        help=MC_METHOD_HELP[_mc_kind(cfg)],
-    )
-    funding_model = funding_col.selectbox(
-        "Funding",
-        key="mc_funding_model",
-        options=["fixed_last", "mc"],
-        format_func=lambda key: (
-            "Fixed to last" if key == "fixed_last" else "Monte Carlo"
-        ),
-        help=HELP["mc_funding"],
-    )
-    alpha = alpha_col.number_input(
-        "Tail (%)",
-        key="mc_alpha",
-        min_value=0.1,
-        max_value=49.0,
-        step=0.5,
-        value=5.0,
-        help=HELP["mc_alpha"],
-    )
-
-    funding_method = "ou"
-    if funding_model == "mc":
-        funding_method = st.selectbox(
-            "Funding paths",
-            key="mc_funding_method",
-            options=["ou", "bootstrap"],
-            format_func=lambda key: "OU" if key == "ou" else "Bootstrap",
+    with st.container(
+        horizontal=True, vertical_alignment="bottom", key="forge-mc-controls"
+    ):
+        horizon = st.number_input(
+            "Horizon (days)",
+            key="mc_horizon",
+            min_value=20,
+            step=10,
+            value=252,
+            width=220,
+        )
+        run = st.button(
+            "Run", key="mc_run", type="primary", icon=":material/play_arrow:", width=160
+        )
+        settings = st.popover(
+            "", icon=":material/tune:", help="Paths, method, funding and tail"
         )
 
-    return MonteCarloConfig.from_ui(
-        engine=mc_engine,
-        funding_model=funding_model,
-        funding_method=funding_method,
-        num_simulations=num_sim,
-        horizon_days=horizon,
-        alpha=alpha,
+    with settings:
+        num_sim = st.number_input(
+            "Simulations", key="mc_num_sim", min_value=100, step=100, value=1000
+        )
+        mc_engine = st.selectbox(
+            "Method",
+            key="mc_engine",
+            options=list(engines),
+            format_func=lambda key: engines[key],
+            help=MC_METHOD_HELP[_mc_kind(cfg)],
+        )
+        funding_model = st.selectbox(
+            "Funding",
+            key="mc_funding_model",
+            options=["fixed_last", "mc"],
+            format_func=lambda key: (
+                "Fixed to last" if key == "fixed_last" else "Monte Carlo"
+            ),
+            help=HELP["mc_funding"],
+        )
+        funding_method = "ou"
+        if funding_model == "mc":
+            funding_method = st.selectbox(
+                "Funding paths",
+                key="mc_funding_method",
+                options=["ou", "bootstrap"],
+                format_func=lambda key: "OU" if key == "ou" else "Bootstrap",
+            )
+        alpha = st.number_input(
+            "Tail (%)",
+            key="mc_alpha",
+            min_value=0.1,
+            max_value=49.0,
+            step=0.5,
+            value=5.0,
+            help=HELP["mc_alpha"],
+        )
+
+    return (
+        MonteCarloConfig.from_ui(
+            engine=mc_engine,
+            funding_model=funding_model,
+            funding_method=funding_method,
+            num_simulations=num_sim,
+            horizon_days=horizon,
+            alpha=alpha,
+        ),
+        run,
     )
 
 
 def _render_mc_results(mc_cfg: MonteCarloConfig) -> None:
     stored = st.session_state.get(MC_SESSION_KEY)
     if stored is None:
+        note("Pick a horizon and press **Run**.")
         return
 
     result: runner.MonteCarloResult = stored["result"]
     ran_with: MonteCarloConfig = stored["config"]
     final_values = result.final_values
 
+    kpis(
+        [
+            ("Median", f"{np.percentile(final_values, 50):.2f}x"),
+            (
+                f"{ran_with.lower_q:.1f}th pct",
+                f"{np.percentile(final_values, ran_with.lower_q):.2f}x",
+            ),
+            (
+                f"{ran_with.upper_q:.1f}th pct",
+                f"{np.percentile(final_values, ran_with.upper_q):.2f}x",
+            ),
+        ],
+        key="forge-mc",
+    )
+    funding = {
+        "fixed_last": "funding fixed at the last rate",
+        "mc / ou": "funding simulated (OU)",
+        "mc / bootstrap": "funding simulated (bootstrap)",
+    }.get(result.funding_label, f"funding {result.funding_label}")
+    caption = f"{result.engine_label} · {funding}"
     if mc_cfg != ran_with:
-        st.caption("Settings changed since this run. Run again to refresh.")
+        caption += " · settings changed since this run; run again to refresh"
+    st.caption(caption)
 
     plot(
         figures.make_mc_fan_fig(
@@ -785,23 +953,6 @@ def _render_mc_results(mc_cfg: MonteCarloConfig) -> None:
         ),
         width="stretch",
     )
-
-    summary = [
-        ("Median", f"{np.percentile(final_values, 50):.2f}x"),
-        (
-            f"{ran_with.lower_q:.1f}th pct",
-            f"{np.percentile(final_values, ran_with.lower_q):.2f}x",
-        ),
-        (
-            f"{ran_with.upper_q:.1f}th pct",
-            f"{np.percentile(final_values, ran_with.upper_q):.2f}x",
-        ),
-        ("Worst", f"{final_values.min():.2f}x"),
-        ("Best", f"{final_values.max():.2f}x"),
-    ]
-    for column, (label, value) in zip(st.columns(len(summary)), summary):
-        column.metric(label, value)
-    st.caption(f"{result.engine_label} · funding {result.funding_label}")
 
     if result.rate_paths is None:
         return
@@ -821,39 +972,35 @@ def _render_mc_results(mc_cfg: MonteCarloConfig) -> None:
         )
 
 
-def _render_monte_carlo(
+def _render_simulation(
     data: UniverseData,
     rates: RatesInspectorData,
     cfg: StrategyConfig,
     selection: UniverseSelection,
     overlay_cfg: OverlayConfig,
     showing_recorded: bool,
-    fx: Optional[FXData] = None,
+    fx: Optional[FXData],
 ) -> None:
-    with st.expander(
-        "Monte Carlo simulation", expanded=MC_SESSION_KEY in st.session_state
-    ):
-        if showing_recorded:
-            st.caption(
-                "Simulation runs on the live settings. Go back to live to simulate."
-            )
-            return
+    if showing_recorded:
+        note("Simulation runs on your own backtest. Go back to live to simulate.")
+        return
 
-        mc_cfg = _mc_controls(cfg)
+    mc_cfg, run = _mc_controls(cfg)
 
-        if st.button("Run Monte Carlo", key="mc_run", type="primary"):
-            with st.spinner("Simulating..."):
-                try:
-                    st.session_state[MC_SESSION_KEY] = {
-                        "result": runner.run_monte_carlo(
-                            data, rates, cfg, selection, overlay_cfg, mc_cfg, fx=fx
-                        ),
-                        "config": mc_cfg,
-                    }
-                except ValueError as exc:
-                    st.session_state.pop(MC_SESSION_KEY, None)
-                    st.error(str(exc))
-
+    # The run happens inside the zone, so its old results stay covered while
+    # the new ones are computed.
+    with loading_zone(2, "forge-simulation"):
+        if run:
+            try:
+                st.session_state[MC_SESSION_KEY] = {
+                    "result": runner.run_monte_carlo(
+                        data, rates, cfg, selection, overlay_cfg, mc_cfg, fx=fx
+                    ),
+                    "config": mc_cfg,
+                }
+            except ValueError as exc:
+                st.session_state.pop(MC_SESSION_KEY, None)
+                st.error(str(exc))
         _render_mc_results(mc_cfg)
 
 
@@ -862,6 +1009,35 @@ def _render_monte_carlo(
 # ---------------------------------------------------------------------------
 
 
+#: What decides what the results area shows, besides the backtest itself.
+RESULTS_SIGNATURE_KEY = "_forge_results_signature"
+
+
+def _results_unchanged() -> bool:
+    """
+    Whether this run will draw the results area as it was: the view and its
+    pills are the same, and nothing is being run or opened. A change to the
+    build alone only dims the results, so they need no loading cover.
+    """
+    state = st.session_state
+    pressed = bool(state.get(RUN_KEY)) or bool(state.get("mc_run"))
+    return not pressed and state.get(RESULTS_SIGNATURE_KEY) == _results_signature()
+
+
+def _results_signature() -> tuple:
+    state = st.session_state
+    return (
+        state.get("forge_view"),
+        state.get("forge_risk_view"),
+        state.get("forge_holdings_view"),
+        state.get(OPEN_RUN_KEY),
+    )
+
+
+# A fragment: a click in the Forge reruns the Forge alone, not the sidebar and
+# the other two tabs. Loading, saving and recording still rerun the whole app
+# (st.rerun's default), so everything else sees what they changed.
+@st.fragment
 def render(
     data: UniverseData,
     rates: RatesInspectorData,
@@ -869,7 +1045,22 @@ def render(
     data_mode: str = "",
     fx: Optional[FXData] = None,
 ) -> None:
-    screen("forge")
+    screen("forge", mode="quiet" if _results_unchanged() else None)
+    try:
+        _render(data, rates, universe_key, data_mode, fx)
+    finally:
+        # Taken once the view's own pills are drawn, so the next run compares
+        # against what was actually on screen.
+        st.session_state[RESULTS_SIGNATURE_KEY] = _results_signature()
+
+
+def _render(
+    data: UniverseData,
+    rates: RatesInspectorData,
+    universe_key: str,
+    data_mode: str,
+    fx: Optional[FXData],
+) -> None:
     session.show_flash()
 
     available = [t for t in data.close.columns if isinstance(t, str)]
@@ -877,70 +1068,125 @@ def render(
         st.error("No tickers loaded. Check the Yahoo download or the local cache.")
         return
 
-    # The toolbar sits at the top but needs the settings the controls below
-    # produce, so its place is reserved and filled once they exist.
-    toolbar = st.container()
-    banner = st.container()
-
-    selection, cfg, overlay_cfg = sleeves.render(data, universe_key, available)
-
-    with toolbar:
-        saved_col, open_col = grid.row((2, 4), vertical_alignment="center")
-        with saved_col:
-            _saved_popover(selection)
-        loaded = session.loaded_name()
-        if loaded:
-            open_col.caption(f"Open: **{loaded}**")
+    # The build is drawn in one container, so adding or removing a sleeve
+    # does not move the results bar and the results to new places in the
+    # page: they stay where they are, covered, while the backtest reruns.
+    with st.container(key="forge-build"):
+        selection, cfg, overlay_cfg, saved_slot = sleeves.render(
+            data, universe_key, available
+        )
+        open_slot, save_slot = saved_slot
+        with open_slot:
+            _open_popover()
+        with save_slot:
+            _save_popover(selection)
 
     if cfg is None:
+        empty_state(
+            "Nothing to invest in yet",
+            "Open the **names** list on a sleeve and pick at least one name, "
+            "or give a sleeve with names a budget above zero.",
+        )
         return
     _handle_library_actions(cfg, overlay_cfg, selection)
 
     if selection.is_empty:
-        st.warning("Select at least one name.")
+        empty_state("Nothing to invest in yet", "Pick at least one name.")
         return
 
+    # Nothing is computed until the run button is pressed. The last backtest
+    # stays on screen, dimmed once the settings no longer match it.
     try:
         keyed, names = _positional(cfg)
-        live = _renamed(
-            cache.run_backtest(
-                data,
-                rates,
-                keyed,
-                selection,
-                overlay_cfg,
-                cache.data_token(data),
-                _fx=fx,
-            ),
-            names,
-        )
     except ValueError as exc:
         st.error(str(exc))
         return
+    inputs = (keyed, selection, overlay_cfg, cache.data_token(data))
+    ran = st.session_state.get(BACKTEST_KEY)
+    running = bool(st.session_state.get(RUN_KEY))
+    if ran is None:
+        state = "none"
+    else:
+        state = "fresh" if ran["inputs"] == inputs else "stale"
 
-    with banner:
-        result, opened = _resolve_open_run(live, data.vintage)
+    result, opened = _resolve_open_run(ran["result"] if ran else None, data.vintage)
+    view, record_slot, run_slot = _results_bar()
+    _handle_run_actions(ran, data_mode, data.vintage)
 
-    if result.is_empty:
-        st.warning("No index data. Check the names and the date range.")
-        _handle_run_actions(cfg, overlay_cfg, selection, live, data_mode, data.vintage)
-        return
+    def tools(state: str, ran) -> None:
+        with record_slot:
+            if state == "running":
+                # Drawn again once the run is done; no widgets until then.
+                st.button(
+                    "Save results",
+                    key="run_busy",
+                    icon=":material/bookmark_add:",
+                    disabled=True,
+                )
+            else:
+                _snapshots_popover(
+                    ran, can_take=ran is not None and state == "fresh" and opened is None
+                )
+        _run_button(run_slot, state)
 
-    _render_backtest(result, cfg, recording=opened is None)
-    _handle_run_actions(cfg, overlay_cfg, selection, live, data_mode, data.vintage)
-    with st.spinner("Reading holdings"):
-        _render_holdings(result, opened.config if opened is not None else cfg)
+    if running:
+        tools("running", ran)
+    else:
+        tools(state, ran)
 
-    st.divider()
-    with st.spinner("Running diagnostics"):
-        _render_diagnostics(result, opened.config if opened is not None else cfg)
+    dimmed = state == "stale" and not running and opened is None
+    with st.container(key="forge-results-stale" if dimmed else "forge-results"):
+        # Everything under the results bar is covered while a backtest runs
+        # or a view is being drawn.
+        with loading_zone(1, "forge"):
+            if running:
+                try:
+                    ran = {
+                        "inputs": inputs,
+                        "result": _renamed(
+                            cache.run_backtest(
+                                data, rates, keyed, selection, overlay_cfg,
+                                inputs[-1], _fx=fx,
+                            ),
+                            names,
+                        ),
+                        "cfg": cfg,
+                        "overlay": overlay_cfg,
+                        "selection": selection,
+                    }
+                    st.session_state[BACKTEST_KEY] = ran
+                    # A simulation of the previous build no longer applies.
+                    st.session_state.pop(MC_SESSION_KEY, None)
+                    state = "fresh"
+                    if opened is None:
+                        result = ran["result"]
+                except ValueError as exc:
+                    st.error(str(exc))
+                tools(state, ran)
 
-    _render_monte_carlo(
-        data,
-        rates,
-        cfg,
-        selection,
-        overlay_cfg,
-        showing_recorded=opened is not None,
-        fx=fx,
-    )
+            if result is None:
+                empty_state(
+                    "No backtest yet",
+                    "Set up the book above, then press **Run backtest**.",
+                )
+                return
+
+            shown_cfg = opened.config if opened is not None else ran["cfg"]
+            if result.is_empty:
+                st.warning("No index data. Check the names and the date range.")
+            elif view == "Performance":
+                _render_performance(result)
+            elif view == "Holdings":
+                _render_holdings(result, shown_cfg)
+            elif view == "Risk":
+                _render_risk(result, shown_cfg)
+            else:
+                _render_simulation(
+                    data,
+                    rates,
+                    ran["cfg"],
+                    ran["selection"],
+                    ran["overlay"],
+                    showing_recorded=opened is not None,
+                    fx=fx,
+                )

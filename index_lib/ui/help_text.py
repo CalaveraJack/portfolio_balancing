@@ -44,7 +44,13 @@ HELP: Dict[str, str] = {
     "split": "Replace this sleeve by one per asset class of its names.",
     "delete_sleeve": "Remove this sleeve; the others share its budget.",
     "sleeve_more": "This sleeve's caps, exposure, hedging and optimizer settings.",
-    "portfolio_more": "Drift band, hedging cost and the volatility target.",
+    "portfolio_more": "Base currency, hedging, drift band and the volatility target.",
+    "run_backtest": "Backtest the book as it is set up above.",
+    "run_stale": (
+        "The settings have changed since the last backtest, which is dimmed "
+        "until you run it again."
+    ),
+    "run_fresh": "The results match the settings above.",
     "portfolio": (
         "Settings for the whole book: the currency results are measured in, "
         "how often it is rebalanced, and the period backtested."
@@ -125,9 +131,15 @@ HELP: Dict[str, str] = {
         "No trading costs, slippage or taxes. Rebalances use only data from "
         "before the rebalance date."
     ),
-    "record": (
-        "Keeps these numbers as they are now, with the holdings, the dates and "
-        "which data produced them, so they can be reopened and compared later."
+    "save_results": (
+        "Keep this backtest's results exactly as they are: the numbers, the "
+        "holdings, the dates and the data behind them. Reopen them here, or "
+        "set them beside others in the Compare tab."
+    ),
+    "open": "Load a saved strategy into the settings above.",
+    "save": (
+        "Keep the settings above so you can load them again later, with or "
+        "without the selected names."
     ),
     "mc_funding": (
         "Fixed to last: SOFR stays at its last value. Monte Carlo: simulated "

@@ -114,6 +114,10 @@ def held_names() -> List[str]:
 # when the stock set changes.
 UNIVERSE_DEPENDENT_KEYS = (
     SLEEVES_KEY,
+    # The last backtest: its names are another set's.
+    "_forge_backtest",
+    # Saved results being shown: back to live results on the new set.
+    "_open_run",
     "univ_compared",
     "univ_ticker",
 )

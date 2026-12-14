@@ -69,9 +69,14 @@ def concentration_history(daily_weights: pd.DataFrame) -> pd.DataFrame:
     absolute = daily_weights.fillna(0.0).abs()
     hhi = (absolute**2).sum(axis=1)
 
+    # The top positions' share, for every day at once: partitioning each row
+    # puts its top_n largest values last, which is all a sum needs.
     top_n = min(TOP_N_CONCENTRATION, absolute.shape[1])
-    largest = absolute.apply(
-        lambda row: row.nlargest(top_n).sum() if top_n else 0.0, axis=1
+    values = absolute.to_numpy(dtype=float)
+    cut = values.shape[1] - top_n
+    largest = pd.Series(
+        np.partition(values, cut, axis=1)[:, cut:].sum(axis=1) if top_n else 0.0,
+        index=daily_weights.index,
     )
 
     return pd.DataFrame(

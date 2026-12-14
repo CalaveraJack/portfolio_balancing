@@ -179,14 +179,19 @@ def loading_zone(level: int, name: str):
                 st.markdown('<div class="zone-end"></div>', unsafe_allow_html=True)
 
 
-def screen(name: str) -> None:
+def screen(name: str, mode: Optional[str] = None) -> None:
     """
     Mark which main screen this is, so the stylesheet gives it its accent.
 
-    The marker is hidden; the tab panel holding it picks the accent up.
+    The marker is hidden; the tab panel holding it picks the accent up. It is
+    the first thing a run draws, so ``mode`` reaches the stylesheet before
+    anything else changes: "quiet" says the run will redraw the content as
+    it was, so there is nothing to cover.
     """
+    modes = f" mode-{mode}" if mode else ""
     st.markdown(
-        f'<div class="screen-mark screen-{name}"></div>', unsafe_allow_html=True
+        f'<div class="screen-mark screen-{name}{modes}"></div>',
+        unsafe_allow_html=True,
     )
 
 
@@ -224,17 +229,34 @@ def subnav(label: str, options, key: str, default=None):
     return choice or options[0]
 
 
-def kpis(items, key: str) -> None:
+def kpis(items, key: str, arrows: bool = True) -> None:
     """
     A row of KPI cards: ``(label, value, delta, help)`` tuples, delta and help
-    optional. Deltas are shown without good/bad colouring.
+    optional. Deltas are shown without good/bad colouring; ``arrows=False``
+    drops their arrows too, for a delta that is a name rather than a change.
     """
     with st.container(horizontal=True, gap="medium", key=f"kpis-{key}"):
         for item in items:
             label, value, delta, help_text = (tuple(item) + (None, None))[:4]
             st.metric(
-                label, value, delta, delta_color="off", help=help_text, width="stretch"
+                label,
+                value,
+                delta,
+                delta_color="off",
+                delta_arrow="auto" if arrows else "off",
+                help=help_text,
+                width="stretch",
             )
+
+
+def empty_state(title: str, text: str) -> None:
+    """A framed, quiet panel for a view with nothing to show yet."""
+    html = re.sub(r"\*\*(.+?)\*\*", lambda m: f"<strong>{m.group(1)}</strong>", text)
+    st.markdown(
+        f'<div class="empty-panel"><div class="empty-panel-title">{title}</div>'
+        f"<div>{html}</div></div>",
+        unsafe_allow_html=True,
+    )
 
 
 def note(text: str) -> None:

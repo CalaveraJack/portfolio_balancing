@@ -17,7 +17,7 @@ import shutil
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import pandas as pd
 
@@ -186,8 +186,15 @@ def save_run(
     if result.is_empty:
         raise RunError("There is nothing to record: the backtest produced no data.")
 
+    # Two runs saved in the same second under the same name would share an id,
+    # and the second would overwrite the first.
+    run_id = base_id = new_run_id(name)
+    copy = 2
+    while run_path(run_id, directory=directory).exists():
+        run_id, copy = f"{base_id}-{copy}", copy + 1
+
     record = RunRecord(
-        run_id=new_run_id(name),
+        run_id=run_id,
         name=name.strip(),
         config=config,
         overlay=overlay,
@@ -314,12 +321,34 @@ def delete_run(run_id: str, *, directory: Optional[Path] = None) -> bool:
     return True
 
 
+def unique_labels(
+    records: Sequence[RunRecord], describe: Callable[[RunRecord], str]
+) -> Dict[str, str]:
+    """
+    A label per run id that no other run shares.
+
+    Pickers match a choice to its label, so two runs labelled alike could not
+    be told apart: choosing the second would choose the first. Repeats get a
+    number, counted from the oldest, so saving another run never relabels the
+    ones already there.
+    """
+    seen: Dict[str, int] = {}
+    labels: Dict[str, str] = {}
+    for record in sorted(records, key=lambda r: (r.created_at, r.run_id)):
+        label = describe(record)
+        count = seen.get(label, 0) + 1
+        seen[label] = count
+        labels[record.run_id] = label if count == 1 else f"{label} ({count})"
+    return labels
+
+
 __all__ = [
     "RUNS_DIR",
     "RunError",
     "RunRecord",
     "delete_run",
     "list_runs",
+    "unique_labels",
     "load_record",
     "load_result",
     "load_run",
