@@ -121,9 +121,7 @@ def _write_spec(spec: DetectorSpec) -> None:
     st.session_state[NAMES_KEY] = names[:4]
     for i in range(4):
         st.session_state.pop(f"rg_rename_{i}", None)
-    # The input checkboxes are filled again from the recipe when next drawn.
-    for key in rin.INPUTS:
-        st.session_state.pop(f"rg_in_{key}", None)
+    _renew_input_boxes()
     st.session_state["_rg_prev_market"] = spec.market
 
 
@@ -312,16 +310,32 @@ def _save_popover(spec: DetectorSpec) -> None:
             )
 
 
+#: Bumped whenever the inputs are set from outside the checkboxes (a loaded
+#: recipe, the defaults). The boxes then get new keys and are drawn fresh from
+#: the recipe; with the old keys the browser kept showing, and on the next
+#: click sent back, the boxes as they were before.
+INPUT_BOXES_KEY = "_rg_input_boxes"
+
+
+def _input_box(key: str) -> str:
+    return f"rg_in_{st.session_state.get(INPUT_BOXES_KEY, 0)}_{key}"
+
+
+def _renew_input_boxes() -> None:
+    for key in rin.INPUTS:
+        st.session_state.pop(_input_box(key), None)
+    st.session_state[INPUT_BOXES_KEY] = st.session_state.get(INPUT_BOXES_KEY, 0) + 1
+
+
 def _on_input_toggle() -> None:
     st.session_state["rg_inputs"] = [
-        key for key in rin.INPUTS if st.session_state.get(f"rg_in_{key}")
+        key for key in rin.INPUTS if st.session_state.get(_input_box(key))
     ]
 
 
 def _on_default_inputs() -> None:
     st.session_state["rg_inputs"] = list(rin.DEFAULT_INPUTS)
-    for key in rin.INPUTS:
-        st.session_state[f"rg_in_{key}"] = key in rin.DEFAULT_INPUTS
+    _renew_input_boxes()
 
 
 #: How much of the chosen inputs' names fits on the button before "+N".
@@ -369,10 +383,13 @@ def _inputs_popover() -> None:
                     for key, d in rin.INPUTS.items():
                         if d.group != group:
                             continue
-                        box = f"rg_in_{key}"
-                        if box not in st.session_state:
-                            st.session_state[box] = key in chosen
-                        st.checkbox(d.label, key=box, help=d.help, on_change=_on_input_toggle)
+                        st.checkbox(
+                            d.label,
+                            key=_input_box(key),
+                            value=key in chosen,
+                            help=d.help,
+                            on_change=_on_input_toggle,
+                        )
         st.button(
             "Default inputs",
             key="rg_default_inputs",

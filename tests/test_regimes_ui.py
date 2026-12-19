@@ -4,6 +4,7 @@ The Regimes tab and the regime bands it feeds, through the app.
 Detectors are saved to a temporary directory, never to saved_strategies.
 """
 
+import re
 from pathlib import Path
 
 import pytest
@@ -98,11 +99,28 @@ def test_deleting_the_detector_turns_the_bands_off(app: AppTest):
     assert app.session_state["regime_overlay"] == "none"
 
 
+def _input_box(app: AppTest, key: str):
+    """The checkbox of one input (its key changes with each recipe written)."""
+    return next(
+        box for box in app.checkbox if re.fullmatch(rf"rg_in_\d+_{key}", box.key or "")
+    )
+
+
 def test_inputs_are_picked_from_a_grouped_list(app: AppTest):
-    app.checkbox(key="rg_in_factor_minvol").check().run()
+    _input_box(app, "factor_minvol").check().run()
     _clean(app)
     assert "factor_minvol" in app.session_state["rg_inputs"]
     app.button(key="rg_default_inputs").click().run()
     _clean(app)
     assert "factor_minvol" not in app.session_state["rg_inputs"]
-    assert not app.checkbox(key="rg_in_factor_minvol").value
+    assert not _input_box(app, "factor_minvol").value
+
+
+def test_loaded_inputs_show_ticked(app: AppTest):
+    """A loaded detector's inputs show ticked, so the next click keeps them."""
+    app.button(key="rg_new").click().run()
+    _clean(app)
+    chosen = set(app.session_state["rg_inputs"])
+    assert chosen
+    for key in chosen:
+        assert _input_box(app, key).value

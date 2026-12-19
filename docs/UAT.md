@@ -183,6 +183,7 @@ Each line: **what to do** → what should happen.
 - [ ] **N6** *Inputs* → coverage table (source, from, to, months) and a line naming the input that limits the history; one chart per input with bands; a short description under each.
 - [ ] **N7** Inputs → tick *Min-vol vs market* → history now starts about 2012 and the coverage line names it; remove it → back to about 1991.
 - [ ] **N8** Untick every input → button reads *No inputs*, "No inputs" panel, no error; *Default inputs* brings the eight back.
+- [ ] **N8b** Load a saved detector → open the inputs button → its inputs show **ticked**; switch views (Regimes, Inputs) → the inputs stay (regression: they used to show unticked and the next click cleared them).
 - [ ] **N9** Market *DAX 40 index (Germany)* → Macro data switches to *Germany*, Market name to *German equities* (unless you typed your own); bands now include 2001–03 and 2011.
 - [ ] **N10** Regimes *2*, then *4* → names, colours and tables follow; with 4, *Robustness* flags the rare regime.
 - [ ] **N11** ⚙ → change smoothing, window, *Correlated inputs*, start year → results change; hover each setting → explanation.
