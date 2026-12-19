@@ -5,7 +5,7 @@ these functions only decide what is drawn.
 
 from __future__ import annotations
 
-from typing import Optional, Sequence
+from typing import Mapping, Optional, Sequence
 
 import numpy as np
 import pandas as pd
@@ -72,8 +72,11 @@ def make_multi_line_fig(
     x_title: str = "Date",
     height: int = 320,
     scale: float = 1.0,
+    labels: Optional[Mapping[str, str]] = None,
 ) -> go.Figure:
+    """One line per column; ``labels`` gives the legend a readable name."""
     present = [c for c in columns if c in df.columns]
+    labels = labels or {}
     if df.empty or not present:
         return empty_fig(title=title, height=height)
 
@@ -84,7 +87,7 @@ def make_multi_line_fig(
                 x=df.index,
                 y=df[column] * scale,
                 mode="lines",
-                name=column,
+                name=labels.get(column, column),
             )
         )
     return _layout(fig, title, x_title, y_title, height)

@@ -154,7 +154,12 @@ def _choose(page, label: str, option: str, *, wait: int = 4_000) -> None:
 
 def _click(page, selector: str, what: str, *, wait: int = 2_000) -> bool:
     try:
-        target = _visible(page.locator(selector))
+        # A view drawn in a fragment can appear a moment after the app idles.
+        for _ in range(30):
+            target = _visible(page.locator(selector))
+            if target is not None:
+                break
+            page.wait_for_timeout(500)
         if target is None:
             raise LookupError("not on screen")
         target.click()
@@ -187,6 +192,8 @@ def _shot(
     an st.dataframe are drawn on a canvas rather than put in the DOM.
     """
     _settle(page)
+    # Park the pointer in the empty right margin: no hover highlights.
+    page.mouse.move(VIEWPORT["width"] - 5, VIEWPORT["height"] - 5)
     if anchor is not None:
         # An element to put at the top, for views without a section heading.
         anchor.evaluate("el => el.scrollIntoView({block: 'start', behavior: 'instant'})")

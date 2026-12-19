@@ -33,8 +33,8 @@ from index_lib.ui import cache, figures, grid, regime_overlay, session, sleeves,
 from index_lib.ui.formatting import fmt_pct
 from index_lib.ui.help_text import HELP, MC_METHOD_HELP
 from index_lib.ui.theme import (
-    empty_state,
     SERIES_COLORS,
+    empty_state,
     kpis,
     loading_zone,
     note,
@@ -704,9 +704,11 @@ def _holdings_view(
         )
 
 
-def _render_overlay(result: runner.BacktestResult) -> None:
+def _render_overlay(result: runner.BacktestResult, currency: str) -> None:
     st.dataframe(
-        tables.overlay_stats_frame(result.overlay), hide_index=True, width="stretch"
+        tables.overlay_stats_frame(result.overlay, currency),
+        hide_index=True,
+        width="stretch",
     )
     left, right = st.columns(2, gap="large")
     with left:
@@ -716,6 +718,11 @@ def _render_overlay(result: runner.BacktestResult) -> None:
                 result.overlay,
                 ["leverage", "borrowed_weight", "cash_weight"],
                 "Weight / x",
+                labels={
+                    "leverage": "Leverage",
+                    "borrowed_weight": "Borrowed",
+                    "cash_weight": "Held in cash",
+                },
             ),
             width="stretch",
         )
@@ -729,7 +736,13 @@ def _render_overlay(result: runner.BacktestResult) -> None:
                 "Volatility and funding",
                 annualized,
                 ["vol_est_ann", "cash_rate_ann", "borrow_rate_ann"],
-                "Annualized level",
+                "% a year",
+                scale=100.0,
+                labels={
+                    "vol_est_ann": "Volatility seen",
+                    "cash_rate_ann": f"Cash rate ({currency})",
+                    "borrow_rate_ann": f"Borrow rate ({currency})",
+                },
             ),
             width="stretch",
         )
@@ -808,6 +821,7 @@ def _render_risk(result: runner.BacktestResult, cfg: StrategyConfig) -> None:
                     numbers["Exposure"],
                     ["net", "gross", "long", "short"],
                     "Weight",
+                    labels={"net": "Net", "gross": "Gross", "long": "Long", "short": "Short"},
                 ),
                 width="stretch",
             )
@@ -826,6 +840,7 @@ def _render_risk(result: runner.BacktestResult, cfg: StrategyConfig) -> None:
                     numbers["Concentration"],
                     ["top_5", "hhi"],
                     "Share of book",
+                    labels={"top_5": "Top 5 share", "hhi": "Herfindahl index"},
                 ),
                 width="stretch",
             )
@@ -845,7 +860,7 @@ def _render_risk(result: runner.BacktestResult, cfg: StrategyConfig) -> None:
                 width="stretch",
             )
         else:
-            _render_overlay(result)
+            _render_overlay(result, cfg.base_currency)
 
         if not result.optimizer.empty:
             with st.expander(_optimizer_summary(result.optimizer)):

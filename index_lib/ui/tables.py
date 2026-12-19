@@ -133,8 +133,12 @@ def universe_overview_frame(close: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def overlay_stats_frame(overlay_df: pd.DataFrame) -> pd.DataFrame:
-    """Funding and leverage summary for the vol-target overlay."""
+def overlay_stats_frame(overlay_df: pd.DataFrame, currency: str = "USD") -> pd.DataFrame:
+    """
+    Funding and leverage summary for the vol-target overlay. Cash earns the
+    base currency's overnight rate (SOFR or fed funds in USD, the ECB rate in
+    EUR), so the label names the currency rather than one rate.
+    """
 
     def _mean(column: str, scale: float = 1.0) -> float:
         if column not in overlay_df.columns:
@@ -150,7 +154,7 @@ def overlay_stats_frame(overlay_df: pd.DataFrame) -> pd.DataFrame:
     return _metric_frame(
         [
             ("Avg leverage", fmt_num(_mean("leverage"))),
-            ("Avg SOFR cash rate", fmt_pct(_mean("cash_rate", 252.0))),
+            (f"Avg cash rate ({currency} overnight)", fmt_pct(_mean("cash_rate", 252.0))),
             ("Avg borrow rate", fmt_pct(_mean("borrow_rate", 252.0))),
             ("Cum. borrow drag", f"{borrow_drag * 100:.4f}%"),
         ]

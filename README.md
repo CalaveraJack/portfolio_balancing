@@ -730,11 +730,16 @@ do not overlap.
 
 Each input becomes one value per month-end, as known then: market data at
 once, macro values shifted by their publication lag (US one month; euro-area
-and German growth and unemployment two). The values are standardised,
+and German growth and unemployment two). The values are standardised and
+capped at four standard deviations,
 
 $$
-z_{t,j} = \frac{x_{t,j} - \bar x_j}{s_j}
+z_{t,j} = \operatorname{clip}\!\left(\frac{x_{t,j} - \bar x_j}{s_j},\ -4,\ 4\right)
 $$
+
+so one extreme month informs the model without taking it over (uncapped, the
+2021 rebound in growth and jobs landed in the stress regime, the widest one,
+though it pointed to recovery; a tighter cap makes the fit less repeatable),
 
 and a Gaussian mixture with $K$ components (independent or correlated inputs)
 gives each month a probability of each regime, $p_{t,k}$. Probabilities are

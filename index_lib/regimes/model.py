@@ -135,12 +135,23 @@ class DetectionError(RuntimeError):
 # ---------------------------------------------------------------------------
 
 
+#: Standardised inputs are capped here (in standard deviations). Without the
+#: cap a single extreme month pulls the model: the Covid rebound of 2021
+#: (growth +3.6, unemployment change −5.7) was put in the stress regime only
+#: because stress is the widest regime, though it pointed to recovery.
+#: Tried on the S&P 500 detector (2026-12-19): 4 removes that and keeps the
+#: same answer on refitting (93%); 3.5 drops that to 79% and 3 to 49%.
+Z_CAP = 4.0
+
+
 def _standardise(
     frame: pd.DataFrame, reference: Optional[pd.DataFrame] = None
 ) -> pd.DataFrame:
+    """Standardise by ``reference`` (the data known at the time), capped at
+    ±Z_CAP so outliers inform the model without dominating it."""
     ref = frame if reference is None else reference
     mean, std = ref.mean(), ref.std(ddof=0).replace(0.0, 1.0)
-    return (frame - mean) / std
+    return ((frame - mean) / std).clip(-Z_CAP, Z_CAP)
 
 
 def _fit(
