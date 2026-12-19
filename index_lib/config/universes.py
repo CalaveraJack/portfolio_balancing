@@ -249,17 +249,28 @@ DEFAULT_UNIVERSE_KEY = "stocks_etfs_full"
 
 def universe_label(key: str) -> str:
     universe = UNIVERSES.get(key)
-    return universe.label if universe else key
+    # Not "if universe": a set whose names are fetched on demand (S&P 500)
+    # holds none, and Universe defines __len__, so it would test as false.
+    return universe.label if universe is not None else key
 
 
 def universe_tickers(key: str) -> Tuple[str, ...]:
     if key == "sp500_full":
         return load_sp500_constituents()
     universe = UNIVERSES.get(key)
-    return universe.tickers if universe else ()
+    return universe.tickers if universe is not None else ()
 
 
 def resolve_universe_key(reference: str, constituents: Sequence[str] = ()) -> Optional[str]:
+    """
+    Find the set a saved portfolio meant.
+
+    Tolerates a set that has been relabelled or removed since the portfolio was
+    written. Matched by key, then by label (portfolios written before sets had
+    keys), then by the smallest set that still holds every saved name: the
+    closest fit, which loads fastest, rather than whichever large research set
+    happens to come first in the menu.
+    """
     if reference in UNIVERSES:
         return reference
     for universe in UNIVERSES.values():
@@ -267,11 +278,15 @@ def resolve_universe_key(reference: str, constituents: Sequence[str] = ()) -> Op
             return universe.key
     if constituents:
         wanted = set(constituents)
-        for universe in UNIVERSES.values():
-            if universe.key == "sp500_full":
-                continue  # Never fetch over network during saved-portfolio resolution.
-            if wanted <= set(universe.tickers):
-                return universe.key
+        covering = [
+            universe
+            for universe in UNIVERSES.values()
+            # Never fetch over the network while resolving a saved portfolio.
+            if universe.key != "sp500_full" and wanted <= set(universe.tickers)
+        ]
+        if covering:
+            # min() keeps the first of equal sizes, so menu order breaks ties.
+            return min(covering, key=lambda u: len(u.tickers)).key
     return None
 
 

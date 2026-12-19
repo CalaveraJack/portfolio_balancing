@@ -35,6 +35,9 @@ def _record(app: AppTest, name: str) -> None:
 
 
 def test_recording_keeps_the_settings_and_the_numbers(app: AppTest, tmp_path):
+    # A small set: minimum variance on the 500-name default takes minutes.
+    app.session_state["universe_key"] = "pharma"
+    app.run()
     sid = app.session_state["forge_sleeves"][0]["id"]
     app.session_state[f"forge_s{sid}_method"] = "min_var"
     app.run()
@@ -85,6 +88,29 @@ def test_opening_a_run_shows_it_and_closing_returns_to_live(app: AppTest, tmp_pa
 
     assert not app.exception, [e.value for e in app.exception]
     assert not any("Recorded" in i.value for i in app.info)
+
+
+def test_running_the_backtest_closes_saved_results(app: AppTest, tmp_path):
+    """Otherwise the new backtest would sit hidden behind "Up to date"."""
+    app.session_state["universe_key"] = "pharma"
+    app.run()
+    _record(app, "Recorded")
+    run_id = runs.list_runs(directory=tmp_path)[0].run_id
+
+    # A different book, then the saved results opened over it.
+    sid = app.session_state["forge_sleeves"][0]["id"]
+    app.session_state[f"forge_s{sid}_method"] = "min_var"
+    app.run()
+    app.session_state["run_selected"] = run_id
+    app.run()
+    app.button(key="run_open").click().run()
+    assert any("Recorded" in i.value for i in app.info)
+
+    app.button(key="forge_run").click().run()
+
+    assert not app.exception, [e.value for e in app.exception]
+    assert not any("Recorded" in i.value for i in app.info)
+    assert any(b.key == "forge_run_fresh" for b in app.button)
 
 
 def test_fresh_data_offers_no_choice(app: AppTest, tmp_path):

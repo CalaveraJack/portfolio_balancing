@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Build | after `574af9d` (comparison, square corners, warm theme), branch `strategy-forge-v.04` |
+| Build | after `f06cdf7` (Major UI overhaul: run-on-demand Forge, saved results, new Compare), branch `strategy-forge-v.04` |
 | Start | `uv run streamlit run app.py`, browser at full width, then once at ~1280 px (laptop) |
 | Data | Start in **Cache only**. Section A needs network. |
 | Saved work | Prefix everything you save with `UAT` so it is easy to delete afterwards |
@@ -14,49 +14,53 @@ Each line: **what to do** → what should happen.
 
 ## A. Data and settings (sidebar)
 
-- [ ] **A1** Open the app → sidebar shows *Working set* with the asset set and a line `N names · start → end`; *Settings* is closed.
-- [ ] **A2** Open *Settings* → Data mode, Reload data, Data status table (Prices, SOFR, Curves, Macro 34/34), each with a date and ✓; no clipped column.
+- [ ] **A1** Open the app → sidebar shows *Working set*: the *Asset set* picker on *Research | Stocks + ETFs (full)*, a line `N names · start → end`, and a closed *Settings* section.
+- [ ] **A2** Open *Settings* → Data mode, History from, Reload data, *Price quality — all tabs* (switch, minimum prices, minimum coverage), Data status table (Prices, SOFR, Curves, Macro, FX), each with a date and ✓; no clipped column.
 - [ ] **A3** Hover every ⓘ / ? in the sidebar → each has a readable explanation.
 - [ ] **A4** Switch Data mode to *Refresh, fall back to cache*, press Reload → app reloads, dates in Data status move to today or the last business day; nothing breaks.
 - [ ] **A5** Same in *Refresh, fail on errors* → reloads; no error if all sources answer.
 - [ ] **A6** Disconnect from the network, *Refresh, fall back to cache*, Reload → app still loads from cache; Curves / Macro show ⚠ with a count; a warning appears on Rates or Macro, not a crash.
 - [ ] **A7** Same offline, *Refresh, fail on errors* → a clear error for prices or rates that says a cache exists; macro and curve failures are listed, not fatal. Reconnect afterwards.
 - [ ] **A8** Open *Adding indicators* → shows the CSV path and the check command.
-- [ ] **A9** Switch the asset set (Pharma → Multi-asset → Mega-cap → Diversified) → range line updates each time, no error, no names from the previous set left anywhere.
+- [ ] **A9** Every entry in the *Asset set* list reads as a name, none as a code (e.g. *S&P 500 — Current constituents*, not `sp500_full`).
+- [ ] **A10** Switch the asset set (Curated | Balanced → Pharma & Healthcare → Multi-asset (ETFs) → Mega-cap Core) → range line updates each time, no error, no names from the previous set left in the Forge or Compare.
+- [ ] **A11** *Price quality* line under the range shows `eligible / total · excluded`; switch the screen off → more names; raise *Minimum history coverage* → fewer.
+- [ ] **A12** A set with no usable local prices (in Cache only, e.g. *Stocks | REITs, telecom & media* before its first refresh, or *S&P 500*) → one clear message saying why; switching back to another set works.
 
 ## B. Navigation
 
-- [ ] **B1** Main tabs Data Inspection / Strategy Forge / Compare look different from the pills below them (tabs underlined, pills boxed).
-- [ ] **B2** Click the selected pill again (e.g. *Rates*) → it does not leave an empty page.
-- [ ] **B3** Switch tabs back and forth → settings you made on each tab are still there.
+- [ ] **B1** Main tabs Data Inspection / Strategy Forge / Compare look different from the view bar below them (tabs larger, views underlined in the screen's accent).
+- [ ] **B2** Click the selected view again (e.g. *Rates*) → it stays selected; no empty page.
+- [ ] **B3** Switch tabs back and forth → settings and picks you made on each tab are still there.
 - [ ] **B4** Header shows `v0.4` and "UI/UX co-authored with Claude (Anthropic)."
 
 ## C. Data Inspection — Rates
 
-- [ ] **C1** Curve = USD Treasury, view = Snapshot → two curves (today and a year ago), change bars, strip with SOFR, 2Y, 10Y, 30Y, 2s10s and bp changes.
+- [ ] **C1** View *Rates*, Curve = USD Treasury, *Snapshot* → two curves (today and a year ago), change bars, strip with SOFR, 2Y, 10Y, 30Y, 2s10s and bp changes.
 - [ ] **C2** Change *Snapshot date* and *Compare with* → curves, bars and strip all move together; dates outside the data cannot be picked.
 - [ ] **C3** Curve = EUR AAA government → strip shows €STR; tenors 3M–30Y; numbers plausible (2–4%).
 - [ ] **C4** Curve = German Bunds → €STR; tenors 1Y–30Y; no 3M in the charts.
-- [ ] **C5** Over time → 3D surface rotates and zooms; maturities spread out; the picked tenors are lines on the surface and the white line is the Snapshot date's curve.
-- [ ] **C6** Over time → Show as *Heatmap* → Colour *Yield*, then *Change* → gold/blue around grey; ordinary months clearly coloured; colour bar says ±N clip; hovering the May 2023 1M cell shows its true value (~+230 bp).
-- [ ] **C7** Over time → add and remove tenors → the surface lines and the slices chart change together; pick a spread → band between its legs and a strip below, blue while inverted (USD 2s10s: mid-2022 to late 2024); dashed overnight rate (SOFR / €STR).
-- [ ] **C8** Factors → Principal components, Daily / Weekly / Monthly → loadings, variance explained (Level ≫ Slope > Curvature), cumulative factor moves.
-- [ ] **C9** Factors → add 1M back into the tenors (USD) → Slope loading becomes dominated by 1M (expected; the reason it is excluded by default).
-- [ ] **C10** Factors → Spreads → Level chart and Slope/Curvature chart.
-- [ ] **C11** Moves → pair 2Y/10Y, window Weekly → sentence with the latest move and its kind; scatter, counts table, timeline. Shares add to 100%.
-- [ ] **C12** Moves → raise *Parallel band* to 10 bp → more *Parallel* moves in the table.
-- [ ] **C13** Moves on Bunds → pair list has no 3M/10Y.
-- [ ] **C14** Window 1Y / 3Y / 5Y / 10Y / Max → Over time, Factors and Moves cut accordingly; Snapshot dates unaffected.
-- [ ] **C15** Every ⓘ / ? on Rates explains its control (Curve, Show as, Method, Horizon, Tenors, Pair, Band, the moves legend).
+- [ ] **C5** *Over time* → 3D surface rotates and zooms; maturities spread out; the picked tenors are lines on the surface and the white line is the Snapshot date's curve; the chart has room inside its frame.
+- [ ] **C6** *Over time* → Show as *Heatmap* → Colour shows *Yield*, then *Change* → gold/blue around grey; ordinary months clearly coloured; colour bar says ±N clip; hovering the May 2023 1M cell shows its true value (~+230 bp).
+- [ ] **C7** *Over time* → add and remove tenors → the surface lines and the slices chart change together; pick a spread → band between its legs and a strip below, blue while inverted (USD 2s10s: mid-2022 to late 2024); dashed overnight rate (SOFR / €STR).
+- [ ] **C8** *Factors* → Principal components, Daily / Weekly / Monthly → loadings, variance explained (Level ≫ Slope > Curvature), cumulative factor moves.
+- [ ] **C9** *Factors* → add 1M back into the tenors (USD) → Slope loading becomes dominated by 1M (expected; the reason it is excluded by default).
+- [ ] **C10** *Factors* → Spreads → Level chart and Slope/Curvature chart.
+- [ ] **C11** *Moves* → pair 2Y/10Y, window Weekly → sentence with the latest move and its kind; scatter, counts table, timeline. Shares add to 100%.
+- [ ] **C12** *Moves* → raise *Parallel band* to 10 bp → more *Parallel* moves in the table.
+- [ ] **C13** *Moves* on Bunds → pair list has no 3M/10Y.
+- [ ] **C14** *Window* 1Y / 3Y / 5Y / 10Y / Max (top right) → Over time, Factors and Moves cut accordingly; Snapshot dates unaffected.
+- [ ] **C15** Every ⓘ / ? on Rates explains its control (Curve, Show as, Method, Horizon, Tenors, Pair, Band, the moves legend); extra parameters sit behind the ⚙ next to *Window*.
 
-## D. Data Inspection — Universe
+## D. Data Inspection — Summary & Data
 
-- [ ] **D1** Overview → table grouped by asset class; on Multi-asset all 7 classes appear, with descriptions for the ETFs.
-- [ ] **D2** Performance → up to 8 names; a 9th cannot be added; growth of 100 and drawdowns.
-- [ ] **D3** Correlation → heatmap ordered by class; on Multi-asset the bond block and the equity block are visible.
-- [ ] **D4** Single name → ticker with description, asset class, statistics, price, returns histogram, drawdown.
-- [ ] **D5** Window presets apply to all four views.
-- [ ] **D6** On a single-class set (Pharma) the names in Performance have no "· Equities" suffix.
+- [ ] **D1** View *Summary & Data* → four cards (Instruments, Asset classes, History, Latest prices) of equal width, directly under the view bar with no empty gap.
+- [ ] **D2** *Overview* → table grouped by asset class; on Multi-asset (ETFs) all 7 classes appear, with descriptions for the ETFs.
+- [ ] **D3** *Performance* → up to 8 names; a 9th cannot be added; growth of 100 and drawdowns.
+- [ ] **D4** *Correlation* → heatmap ordered by class; on Multi-asset the bond block and the equity block are visible.
+- [ ] **D5** *Single name* → ticker with description, asset class, statistics, price, returns histogram, drawdown.
+- [ ] **D6** Window presets apply to all four views.
+- [ ] **D7** On a single-class set (Pharma & Healthcare) the names in Performance have no "· Equities" suffix.
 
 ## E. Data Inspection — Macro
 
@@ -77,100 +81,104 @@ Each line: **what to do** → what should happen.
 - [ ] **E8** Window presets change the charts; Max on US GDP reaches back to 1990.
 - [ ] **E9** Spot-check 3 values against the source website (e.g. FRED UNRATE, ECB HICP via Eurostat, Bund 10Y).
 
-## F. Strategy Forge — build
+## F. Strategy Forge — the book
 
-- [ ] **F1** Opening the tab shows Library and Recorded runs buttons, holdings, construction, latest weights, and the backtest on the first screen (or one scroll on a laptop).
-- [ ] **F2** Asset classes: remove a class → its names disappear from Names; add it back → all its names return.
-- [ ] **F3** Remove every class → "Select at least one name" warning, no crash.
-- [ ] **F4** Names: add and remove single names → weights table and backtest update.
-- [ ] **F5** Method list shows names first, codes after (e.g. "Minimum Variance · CM.1.0").
-- [ ] **F6** Equal weight → Lookback greyed out; Inverse volatility → Lookback active; an optimizer → Lookback greyed out and *Optimizer options* appears.
-- [ ] **F7** Weight cap 20% on 6 names, Equal → still equal (16.7%); cap 10% → warning-free, weights capped and redistributed as far as possible.
-- [ ] **F8** *Add cash* at 20% → Avg net exposure ≈ 80%; Exposure diagnostic shows 0.8.
-- [ ] **F9** Net and gross exposure appear in a sleeve's ⚙ only when its optimizer is Long/short.
-- [ ] **F10** Optimizer settings: form, covariance lookback, estimator, min weight, (Max Sharpe) risk-free rate, (Long/short) net, gross and short spread — each has a ⓘ.
-- [ ] **F11** Weight cap 10% on Minimum variance → no name above 10%.
-- [ ] **F12** Start / End date → backtest window changes; End before Start → handled (no crash).
-- [ ] **F13** Every ⓘ in Construction explains its control; the two caps' texts say which one binds.
+- [ ] **F1** Open the tab → one row for the book (*Load strategy*, *Save strategy*, *Rebalance*, the period, ⚙), one sleeve line (*Method*, *N names*, ⚙, +), the results bar (*Performance · Holdings · Risk · Simulation*, *Save results*, *Run backtest*) and a "No backtest yet" panel. Nothing is computed yet.
+- [ ] **F2** Method list shows names first, codes after (e.g. "Minimum Variance · CM.1.0").
+- [ ] **F3** *N names* → list with asset-class filter, search, *All* / *None* and a Hold column; tick and untick names → the button's count follows every change, also after the list is closed.
+- [ ] **F4** *None* → "Nothing to invest in yet" panel, results bar gone, no crash; tick one name → bar and *Run backtest* return.
+- [ ] **F5** Equal weight → sleeve ⚙ has no lookback; Inverse volatility → Lookback; an optimizer → optimizer settings (form, covariance lookback, estimator, min/max weight, and for Max Sharpe the risk-free rate, for Long/short net, gross and short spread), each with a ⓘ.
+- [ ] **F6** Weight cap 20% on 6 names, Equal → still equal (16.7%); cap 10% on Minimum variance → no name above 10%.
+- [ ] **F7** Period popover → Start / End change the backtest window; End before Start is handled (no crash); dates outside the data cannot be picked.
+- [ ] **F8** Book ⚙ → Base currency (with an orange note when not USD), Volatility target, Hedge cost, Drift band; each with a ⓘ.
+- [ ] **F9** Every ⓘ on the book row and sleeve lines explains its control.
 
-## G. Strategy Forge — portfolio and sleeves
+## G. Strategy Forge — sleeves and currency
 
-- [ ] **G1** Pharma → one sleeve line: method, *6 names*, ⚙; no name, budget or delete.
-- [ ] **G2** *Add sleeve* → two lines with names and budgets 50/50; the new one says *0 names* and the note under the sleeves says so.
-- [ ] **G3** Open the new sleeve's *names*, filter "JNJ", tick → backtest named "2 sleeves 50/50".
+- [ ] **G1** One sleeve → no name, budget or delete on the line.
+- [ ] **G2** + → *Add sleeve* → two lines with names and budgets 50/50; the new one says *0 names* and the note under the sleeves says so.
+- [ ] **G3** Open the new sleeve's names, search "JNJ", tick → note clears.
 - [ ] **G4** Delete a sleeve → back to one line; budgets of the rest unchanged in ratio.
-- [ ] **G5** Multi-asset, long history → *By class* → five sleeves, equal budgets.
+- [ ] **G5** Multi-asset, long history → + → *One sleeve per asset class* → one sleeve per class, equal budgets.
 - [ ] **G6** Government bonds sleeve: method list has no Cap Weight or Price Weight but offers the three bond rules; its ⓘ says why; the names button shows *beta*.
-- [ ] **G6a** Bonds sleeve → Target Duration, ⚙ target 7 → Holdings → the sleeve holds the two bonds either side of 7 years.
+- [ ] **G6a** Bonds sleeve → Target Duration, ⚙ target 7 → run → Holdings → the sleeve holds the two bonds either side of 7 years.
 - [ ] **G6b** A sleeve with SPY and UST10Y → no bond rules, no Cap Weight; Equal and Risk Parity offered.
-- [ ] **G7** Equities sleeve → Risk Parity; ⚙ shows optimizer settings; Inverse Volatility → ⚙ shows Lookback.
+- [ ] **G7** + → *Add cash* at 20% → run → Risk → Avg net exposure ≈ 80%.
 - [ ] **G8** Budgets totalling 90% → orange note "scaled to 100%".
-- [ ] **G9** Put SPY in two sleeves → Holdings → Book shows SPY's weight as the sum.
-- [ ] **G10** Portfolio ⚙ → drift band 5% → orange note under the portfolio row.
-- [ ] **G11** Holdings → Book: sleeves just before each rebalance (bars show drift); pick a sleeve → its names.
-- [ ] **G12** Save the strategy, switch set and back, reopen → sleeves, methods and budgets restored.
-- [ ] **G13** Open the old "Test Multi Asset" strategy → five sleeves by class.
+- [ ] **G9** Put SPY in two sleeves → run → Holdings → Book shows SPY's weight as the sum.
+- [ ] **G10** Book ⚙ → drift band 5% → orange note under the book row.
+- [ ] **G11** Book with DE10Y → the bond sleeve's names button says *EUR*; run → Holdings → *Currency* → USD and EUR held, hedged, open; at 100% hedged the chart is replaced by "fully hedged".
+- [ ] **G12** Bond sleeve ⚙ → *Own hedge ratio* 100% with the book at 0% → only that sleeve's EUR is hedged.
+- [ ] **G13** Book ⚙ → Base EUR → US sleeves show Hedged in their ⚙; cash earns €STR. Hedge cost 50 bp → result slightly lower than at 0 bp.
+- [ ] **G14** Data Inspection → *FX* → spot chart, hedge-carry chart, and for EUR a Bund shown local / unhedged / hedged.
 
-## G2. Currency
+## H. Strategy Forge — running and results
 
-- [ ] **G13a** Book with DE10Y → portfolio row shows *Currency hedge · EUR hedged (%)*; the bond sleeve's names button says *EUR*.
-- [ ] **G13b** Holdings → Currency → USD and EUR held, hedged, open; *Where it sits* names the bond sleeve; at 100% hedged the chart is replaced by "fully hedged".
-- [ ] **G13c** Bond sleeve ⚙ → *Own hedge ratio* 100% with the book at 0% → only that sleeve's EUR is hedged.
+- [ ] **H1** *Run backtest* → button shows *Backtesting*, the results area is covered by the loader (not the book above); then results appear and the button reads *Up to date*.
+- [ ] **H2** Change any setting (method, names, budget, rebalance) → no recalculation; results dim, button asks to be pressed again (*Run backtest*); press it → results update.
+- [ ] **H3** Change a setting and change it back → button returns to *Up to date* without running.
+- [ ] **H4** Switch views (Performance / Holdings / Risk / Simulation) and Holdings pills → no loader over the whole page, no jump of the bar; only the area below changes.
+- [ ] **H5** Performance → five cards (Total return, CAGR, Ann. vol, Sharpe, Max drawdown), index level and drawdown charts; ⓘ on Total return explains the assumptions (no costs, prior data only).
+- [ ] **H6** Optimizer method → *What the optimizer did · n of m rebalances solved*, closed; opening it shows the table.
+- [ ] **H7** Holdings → *Book* and one pill per sleeve that holds names (a cash sleeve has no pill); pick a sleeve → its names.
+- [ ] **H8** Risk → cards (net exposure, effective names, top-5 share, turnover; gross and short when shorting) and *Exposure · Asset classes · Concentration · Turnover · Drawdowns*; with the volatility target on, also *Overlay*.
+- [ ] **H9** Simulation → Horizon, *Run*, ⚙ (Simulations, Method, Funding, Tail) → fan chart, median and two percentiles, a readable funding caption.
+- [ ] **H10** Change a setting after a simulation and run the backtest again → the old simulation is gone; Simulation asks to be run again.
 
-- [ ] **G14** Data Inspection → *FX* pill → spot chart, hedge-carry chart, and for EUR a Bund shown local / unhedged / hedged.
-- [ ] **G15** Base USD, DE10Y in a sleeve → that sleeve's ⚙ shows Hedged; 100% vs 0% → the hedged book is smoother.
-- [ ] **G16** Base EUR → US sleeves show Hedged in their ⚙; cash earns €STR.
-- [ ] **G17** Portfolio ⚙ → Hedge cost 50 bp → hedged result slightly lower than at 0 bp.
-- [ ] **G18** Settings → Data status has an *FX* row with a date.
+## I. Strategy Forge — saving
 
-## H. Strategy Forge — results, saving, runs
-
-- [ ] **H1** Backtest ⓘ explains the assumptions (no costs, prior data only).
-- [ ] **H2** Record run with the name field empty → recorded as "<method> · <start> to <end>"; toast confirms.
-- [ ] **H3** Record run with a name → recorded under that name.
-- [ ] **H4** Recorded runs → open one → blue banner "Showing the recorded run…", Record row hidden, Monte Carlo says go back to live; *Back to live* returns.
-- [ ] **H5** Recorded runs → Delete → gone from the list and from Compare.
-- [ ] **H6** Library → save a strategy (toggle off) → toast; reopen it after changing settings → settings restored, names unchanged.
-- [ ] **H7** Library → save a portfolio (toggle on) on Multi-asset → switch to Pharma → reopen → stock set switches back, names and asset classes restored.
-- [ ] **H8** Save a strategy with class budgets and 80% net exposure → change both → reopen → budgets table and net exposure restored.
-- [ ] **H9** Open a strategy saved **before** this build (from `saved_strategies/`) → loads; no budgets; nothing errors.
-- [ ] **H10** Save with an empty name → warning that stays (not a toast).
-- [ ] **H11** Open a run recorded before a data refresh (do A4 after recording) → stale warning with *Keep* / *Re-run* explanations.
-- [ ] **H12** Toolbar shows "Open: <name>" after opening or saving.
-
-## I. Strategy Forge — diagnostics and Monte Carlo
-
-- [ ] **I1** Diagnostics tabs Exposure, Asset classes, Concentration, Turnover, Drawdowns all draw; Concentration has a ⓘ for top_5 / hhi.
-- [ ] **I2** Optimizer method → *What the optimizer did · n of m rebalances solved* closed; opening it shows the table.
-- [ ] **I3** Volatility target closed by default; switch on → overlay charts appear under the backtest; each field has a ⓘ.
-- [ ] **I4** Monte Carlo closed by default; open, Run → fan chart, five metrics, method and funding caption.
-- [ ] **I5** Funding = Monte Carlo with vol target on → *Show funding paths* toggle shows paths.
-- [ ] **I6** Change a setting after a simulation → "Settings changed since this run" note.
+- [ ] **I1** *Save strategy* → name, optional description, toggle *Also save the N selected names* → toast; *Load strategy* lists it.
+- [ ] **I2** Change settings → *Load strategy* → pick it → *Load* → settings restored, names unchanged (toggle was off); the button now reads *Strategy: name*.
+- [ ] **I3** Save with names on Multi-asset (ETFs) → switch to Pharma & Healthcare → load it → asset set switches back, names restored.
+- [ ] **I4** Save with sleeves, budgets and 80% invested → change them → load → all restored.
+- [ ] **I5** Open a strategy saved **before** this build (from `saved_strategies/`) → loads; nothing errors.
+- [ ] **I6** Save strategy with an empty name → warning that stays (not a toast).
+- [ ] **I7** Before any backtest, *Save results* → says to run the backtest first.
+- [ ] **I8** After a run, *Save results* with the name empty → saved as `<method> · <start> to <end>`; with a name → under that name; toast "Results saved as …".
+- [ ] **I9** Save results twice under the same name → both kept; the *Saved results* list shows the second with "(2)".
+- [ ] **I10** *Saved results* → *Open* → banner "Showing saved results …" with *Back to live*; Simulation says go back to live; *Back to live* returns.
+- [ ] **I11** Open saved results, then switch the asset set → back to live results on the new set, no misleading warning.
+- [ ] **I12** Open results saved before a data refresh (do A4 after saving) → warning with *Keep* / *Re-run on current data* explanations.
+- [ ] **I13** *Delete* saved results → gone from the list and from Compare; with two of the same name, the one picked is the one deleted.
 
 ## J. Compare
 
-- [ ] **J1** Open Compare after recording → only the newest run is preselected.
-- [ ] **J2** Add a stock and SPY → growth, statistics table, drawdown, relative-to chart, correlation heatmap.
-- [ ] **J3** In Cache only, pick a benchmark never downloaded → warning naming it and telling how to fetch it.
-- [ ] **J4** Shared period vs Since each start → charts change; disjoint series give the explanatory warning.
+- [ ] **J1** With no saved results → *Saved results* greyed out with "No saved results yet"; with nothing picked → panel explaining what to pick.
+- [ ] **J2** Open Compare after saving results → only the newest is preselected.
+- [ ] **J3** Add a stock and SPY → *Overview*: leader cards (highest return, best Sharpe, lowest volatility, smallest drawdown) naming the leader, growth of 100, numbers table with a ⓘ per column.
+- [ ] **J4** A long saved-result name in a leader card → cut with "…", card does not spill out.
+- [ ] **J5** One pick only → five cards of its own numbers instead of leaders.
+- [ ] **J6** *Drawdowns*, *Relative* (pick the baseline; remove the baseline's series → falls back to another), *Correlation* (fewer than two series → explanatory note).
+- [ ] **J7** Two saved results of the same name → both selectable, shown as "Name" and "Name (2)" in the picker, charts and table.
+- [ ] **J8** In Cache only, pick a benchmark never downloaded → warning naming it, the rest still drawn.
+- [ ] **J9** ⚙ → *Since each start* → orange note; charts change; series with no shared period give the explanatory warning.
+- [ ] **J10** Switch the asset set with stocks picked → stocks not in the new set drop out; saved results stay.
 
 ## L. Bonds and long history
 
-- [ ] **L1** Stock set *Government bonds (synthetic)* → twelve bonds, all under Government bonds; Universe overview shows descriptions with "synthetic constant maturity".
+- [ ] **L1** Asset set *Government bonds (synthetic)* → twelve bonds, all under Government bonds; Summary & Data → Overview shows descriptions with "synthetic constant maturity".
 - [ ] **L2** Settings → History from *1990* → Reload in a refreshing mode once → *Multi-asset, long history* shows SPY from 1993, EFA 2001, UST from 1990, DE10Y 1997.
-- [ ] **L3** Forge on the long set → Start date opens on the first day every name has a price; move it earlier → orange note naming the late names.
-- [ ] **L4** 60/40 class budgets SPY + UST10Y from 2005 → 2008 calendar year about −14%, 2022 about −17% (Compare or Diagnostics → Drawdowns).
+- [ ] **L3** Forge on the long set → the period opens on the first day every name has a price; move it earlier → orange note naming the late names.
+- [ ] **L4** Two sleeves, 60% SPY + 40% UST10Y, from 2005 → 2008 calendar year about −14%, 2022 about −17% (Risk → Drawdowns, or Compare).
 - [ ] **L5** Compare UST10Y against IEF (benchmark) since 2022 → close tracking; small gap.
-- [ ] **L6** Net exposure 80% on a pre-2018 window → runs; cash earns fed funds (no flat 2018 SOFR back-fill).
-- [ ] **L7** Change History from → Forge dates and Snapshot dates reset without errors.
+- [ ] **L6** 80% invested on a pre-2018 window → runs; cash earns fed funds (no flat 2018 SOFR back-fill).
+- [ ] **L7** Change History from → Forge period and Snapshot dates reset without errors.
+
+## M. Loading and stability
+
+- [ ] **M1** Switch Data Inspection views → loader covers only the area below the view bar, appears only if loading takes longer than a moment, no white flash of the whole page.
+- [ ] **M2** Changing a setting on the Forge book shows no loader at all; only *Run backtest* and the simulation's *Run* do.
+- [ ] **M3** Rerunning an unchanged backtest (change and change back, or reload the tab) returns at once (cached).
+- [ ] **M4** A Minimum variance run on the full 185-name set completes (expect a few minutes) and the page stays responsive to view switches afterwards.
+- [ ] **M5** Click quickly through several views and settings in a row → no error, the last click wins.
 
 ## K. Overall
 
-- [ ] **K1** At ~1280 px width nothing overlaps or clips (sidebar table, pills, toolbar, budget table).
-- [ ] **K2** Browser refresh (F5) → app comes back on Data Inspection with defaults; saved work still listed.
+- [ ] **K1** At ~1280 px width nothing overlaps or clips (sidebar table, view bars, book row, results bar, Compare picks row).
+- [ ] **K2** Browser refresh (F5) → app comes back on Data Inspection with defaults; saved strategies and saved results still listed.
 - [ ] **K3** No page in sections C–J shows long paragraphs; explanations are behind ⓘ.
+- [ ] **K4** Time yourself on the five tasks in `docs/USER_JOURNEY.md` §3 (B1–B5) → close to the measured times in §12, or faster.
 - [ ] **K5** Look: no rounded corners anywhere (buttons, inputs, tables, expanders, pills); warm black background; gold title and version badge with a cut corner.
-- [ ] **K6** Accents: Data Inspection gold, Strategy Forge ember, Compare copper-rose (section headers, tags, selected pills, corner brackets on charts).
-- [ ] **K4** Time yourself on the five tasks in `docs/USER_JOURNEY.md` §3 (B1–B5) → close to the measured times in §12.
+- [ ] **K6** Accents: Data Inspection gold, Strategy Forge ember, Compare copper-rose (section headers, tags, selected views, corner brackets on charts).
 
-After testing: delete `UAT*` items from Library and Recorded runs.
+After testing: delete `UAT*` items from *Load strategy* and *Saved results*.

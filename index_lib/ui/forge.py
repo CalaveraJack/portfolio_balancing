@@ -1104,6 +1104,10 @@ def _render(
     inputs = (keyed, selection, overlay_cfg, cache.data_token(data))
     ran = st.session_state.get(BACKTEST_KEY)
     running = bool(st.session_state.get(RUN_KEY))
+    if running:
+        # Running is going back to live: saved results left open would hide
+        # the new backtest behind "Up to date".
+        st.session_state.pop(OPEN_RUN_KEY, None)
     if ran is None:
         state = "none"
     else:

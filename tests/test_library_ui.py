@@ -211,7 +211,8 @@ def test_portfolio_survives_the_stock_set_being_renamed(app: AppTest, tmp_path):
         after = AppTest.from_file(APP, default_timeout=300)
         after.run()
 
-        assert after.selectbox(key="universe_key").options[1] == "Large-cap US"
+        options = after.selectbox(key="universe_key").options
+        assert options[list(UNIVERSES).index("megacap")] == "Large-cap US"
 
         after.session_state["lib_selected"] = "Before rename"
         after.run()
@@ -227,6 +228,8 @@ def test_portfolio_survives_the_stock_set_being_renamed(app: AppTest, tmp_path):
 def test_portfolio_from_a_deleted_stock_set_keeps_the_current_one(
     app: AppTest, tmp_path
 ):
+    app.session_state["universe_key"] = "pharma"
+    app.run()
     _set_names(app, ["ABBV", "JNJ"])
     app.session_state["lib_save_stocks"] = True
     app.run()

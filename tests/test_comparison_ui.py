@@ -39,6 +39,9 @@ def test_the_tab_exists_and_survives_having_nothing_to_compare(app: AppTest):
 
 
 def test_two_recorded_runs_can_be_compared(app: AppTest, tmp_path):
+    # A small set: minimum variance on the 500-name default takes minutes.
+    app.session_state["universe_key"] = "pharma"
+    app.run()
     _record(app, "Equal weight")
 
     sid = app.session_state["forge_sleeves"][0]["id"]
