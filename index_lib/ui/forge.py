@@ -29,7 +29,7 @@ from index_lib.strategy import (
     UniverseSelection,
     method_name,
 )
-from index_lib.ui import cache, figures, grid, session, sleeves, tables
+from index_lib.ui import cache, figures, grid, regime_overlay, session, sleeves, tables
 from index_lib.ui.formatting import fmt_pct
 from index_lib.ui.help_text import HELP, MC_METHOD_HELP
 from index_lib.ui.theme import (
@@ -40,6 +40,7 @@ from index_lib.ui.theme import (
     note,
     plot,
     screen,
+    section,
     subnav,
 )
 
@@ -139,7 +140,8 @@ def _open_popover() -> None:
 
 def _save_popover(selection: UniverseSelection) -> None:
     """Keep the settings above: alone as a strategy, with the names as a portfolio."""
-    with st.popover(
+    # Keyed so the stylesheet gives it the save colour (see "Save" in styles.css).
+    with st.container(key="save-pop-strategy"), st.popover(
         "Save strategy", icon=":material/save:", help=HELP["save"], width="stretch"
     ):
         st.text_input("Name", key="lib_name", placeholder="e.g. Sixty-forty")
@@ -369,7 +371,7 @@ def _snapshots_popover(ran, can_take: bool) -> None:
     here or set side by side in Compare. Save the backtest on screen, or open
     one saved earlier.
     """
-    with st.popover(
+    with st.container(key="save-pop-results"), st.popover(
         "Save results", icon=":material/bookmark_add:", help=HELP["save_results"]
     ):
         if can_take:
@@ -463,8 +465,15 @@ def _leverage(result: runner.BacktestResult) -> Optional[pd.Series]:
     return None
 
 
-def _render_performance(result: runner.BacktestResult) -> None:
-    """The five numbers worth a glance, the index and how far it fell."""
+def _render_performance(
+    result: runner.BacktestResult,
+    regimes: Optional[regime_overlay.ActiveRegimes] = None,
+) -> None:
+    """
+    The five numbers worth a glance, the index and how far it fell; with a
+    regime detector chosen in the sidebar, both charts are coloured by
+    regime and the numbers are split by regime below them.
+    """
     stats = result.stats
     sharpe = stats.get("sharpe_0rf")
     kpis(
@@ -483,20 +492,39 @@ def _render_performance(result: runner.BacktestResult) -> None:
         key="forge-performance",
     )
     plot(
-        figures.make_line_fig(
-            "Index level", result.index_level, "Index level", height=360
+        regime_overlay.bands_on(
+            figures.make_line_fig(
+                "Index level", result.index_level, "Index level", height=360
+            ),
+            regimes,
         ),
         width="stretch",
     )
     plot(
-        figures.make_line_fig(
-            "Drawdown",
-            diagnostics.drawdown_series(result.index_level),
-            "Drawdown",
-            height=240,
+        regime_overlay.bands_on(
+            figures.make_line_fig(
+                "Drawdown",
+                diagnostics.drawdown_series(result.index_level),
+                "Drawdown",
+                height=240,
+            ),
+            regimes,
         ),
         width="stretch",
     )
+    if regimes is None:
+        return
+    level = result.index_level.dropna()
+    fit = regime_overlay.fit_notes(regimes, level.index, level=level)
+    if fit.usable:
+        section(
+            "By regime",
+            help="How the strategy did on the days of each market regime, from "
+            "the detector chosen in the sidebar.",
+        )
+        regime_overlay.show_performance(
+            regimes, level.to_frame("Strategy"), by_line=False
+        )
 
 
 #: Colour follows the part, never its rank, so it keeps its colour whichever
@@ -1031,6 +1059,8 @@ def _results_signature() -> tuple:
         state.get("forge_risk_view"),
         state.get("forge_holdings_view"),
         state.get(OPEN_RUN_KEY),
+        state.get(regime_overlay.OVERLAY_KEY),
+        state.get(regime_overlay.MODE_KEY),
     )
 
 
@@ -1044,10 +1074,11 @@ def render(
     universe_key: str = "",
     data_mode: str = "",
     fx: Optional[FXData] = None,
+    regimes: Optional[regime_overlay.ActiveRegimes] = None,
 ) -> None:
     screen("forge", mode="quiet" if _results_unchanged() else None)
     try:
-        _render(data, rates, universe_key, data_mode, fx)
+        _render(data, rates, universe_key, data_mode, fx, regimes)
     finally:
         # Taken once the view's own pills are drawn, so the next run compares
         # against what was actually on screen.
@@ -1060,6 +1091,7 @@ def _render(
     universe_key: str,
     data_mode: str,
     fx: Optional[FXData],
+    regimes: Optional[regime_overlay.ActiveRegimes] = None,
 ) -> None:
     session.show_flash()
 
@@ -1179,7 +1211,7 @@ def _render(
             if result.is_empty:
                 st.warning("No index data. Check the names and the date range.")
             elif view == "Performance":
-                _render_performance(result)
+                _render_performance(result, regimes)
             elif view == "Holdings":
                 _render_holdings(result, shown_cfg)
             elif view == "Risk":

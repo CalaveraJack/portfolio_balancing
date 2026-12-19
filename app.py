@@ -25,6 +25,8 @@ from index_lib.ui import (
     comparison,
     forge,
     inspection,
+    regime_overlay,
+    regimes,
     session,
     settings,
 )
@@ -50,6 +52,7 @@ class Sidebar:
     range_slot: object
     status_slot: object
     quality_policy: QualityPolicy
+    regime_slot: object = None
 
 
 def sidebar() -> Sidebar:
@@ -75,6 +78,12 @@ def sidebar() -> Sidebar:
         )
         # Filled once the prices are loaded, so it shows the real range.
         range_slot = st.empty()
+
+        st.divider()
+
+        regime_overlay.sidebar_picker()
+        # Says so here if the chosen detector cannot be run.
+        regime_slot = st.empty()
 
         st.divider()
 
@@ -115,7 +124,7 @@ def sidebar() -> Sidebar:
             st.markdown("**Data status**")
             status_slot = st.container()
 
-    return Sidebar(universe_key, cache_mode, history_start, range_slot, status_slot, QualityPolicy(quality_enabled, int(min_obs), min_cov / 100))
+    return Sidebar(universe_key, cache_mode, history_start, range_slot, status_slot, QualityPolicy(quality_enabled, int(min_obs), min_cov / 100), regime_slot)
 
 
 def main() -> None:
@@ -166,8 +175,13 @@ def main() -> None:
         with st.expander("Price eligibility details"):
             st.dataframe(quality_report, hide_index=True, width="stretch")
 
-    inspection_tab, forge_tab, compare_tab = st.tabs(
-        ["Data Inspection", "Strategy Forge", "Compare"]
+    # The detector chosen in the sidebar, run once for both tabs that draw it.
+    active_regimes = regime_overlay.resolve(
+        macro_data, DATA_DIR, side.cache_mode, slot=side.regime_slot
+    )
+
+    inspection_tab, regimes_tab, forge_tab, compare_tab = st.tabs(
+        ["Data Inspection", "Regimes", "Strategy Forge", "Compare"]
     )
 
     with inspection_tab:
@@ -175,8 +189,14 @@ def main() -> None:
             data, curve_data, macro_data, side.cache_mode, fx_data, rates_data
         )
 
+    with regimes_tab:
+        regimes.render(macro_data, data_dir=DATA_DIR, cache_mode=side.cache_mode)
+
     with forge_tab:
-        forge.render(data, rates_data, side.universe_key, side.cache_mode, fx_data)
+        forge.render(
+            data, rates_data, side.universe_key, side.cache_mode, fx_data,
+            regimes=active_regimes,
+        )
 
     with compare_tab:
         comparison.render(
@@ -186,6 +206,7 @@ def main() -> None:
             history_start=side.history_start,
             data_dir=DATA_DIR,
             quality_policy=side.quality_policy,
+            regimes=active_regimes,
         )
 
 

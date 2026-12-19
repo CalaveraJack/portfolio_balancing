@@ -2,10 +2,11 @@
 
 | | |
 | --- | --- |
-| Build | after `f06cdf7` (Major UI overhaul: run-on-demand Forge, saved results, new Compare), branch `strategy-forge-v.04` |
+| Build | after `f06cdf7` (Major UI overhaul: run-on-demand Forge, saved results, new Compare) plus the regime detector draft (section N), branch `strategy-forge-v.04` |
 | Start | `uv run streamlit run app.py`, browser at full width, then once at ~1280 px (laptop) |
 | Data | Start in **Cache only**. Section A needs network. |
 | Saved work | Prefix everything you save with `UAT` so it is easy to delete afterwards |
+| Test portfolio | *The Bookshelf* (balanced multi-asset in EUR, ten sleeves, nine methods) with its saved results and the detector *US equities · macro*; recreate with `uv run python scripts/seed_bookshelf.py`. Load it with Settings → History from *2015*. |
 | Result | Tick `[x]`, or write what happened next to the line |
 
 Each line: **what to do** → what should happen.
@@ -29,7 +30,7 @@ Each line: **what to do** → what should happen.
 
 ## B. Navigation
 
-- [ ] **B1** Main tabs Data Inspection / Strategy Forge / Compare look different from the view bar below them (tabs larger, views underlined in the screen's accent).
+- [ ] **B1** Main tabs Data Inspection / Regimes / Strategy Forge / Compare look different from the view bar below them (tabs larger, views underlined in the screen's accent).
 - [ ] **B2** Click the selected view again (e.g. *Rates*) → it stays selected; no empty page.
 - [ ] **B3** Switch tabs back and forth → settings and picks you made on each tab are still there.
 - [ ] **B4** Header shows `v0.4` and "UI/UX co-authored with Claude (Anthropic)."
@@ -171,6 +172,29 @@ Each line: **what to do** → what should happen.
 - [ ] **M3** Rerunning an unchanged backtest (change and change back, or reload the tab) returns at once (cached).
 - [ ] **M4** A Minimum variance run on the full 185-name set completes (expect a few minutes) and the page stays responsive to view switches afterwards.
 - [ ] **M5** Click quickly through several views and settings in a row → no error, the last click wins.
+
+## N. Regimes
+
+- [ ] **N1** Open *Regimes* → brass accent; laid out like the Forge: first row *Load detector*, *Save detector* (green), Market index *S&P 500 index · ^GSPC*, Market name *US equities*, Macro data *US*; second row Regimes *2 / 3 / 4*, a button *8 inputs · Market return, …* that opens a checklist grouped by kind, *Method*. The *Hindsight / Real-time* switch sits on the right of the view bar.
+- [ ] **N2** *Overview* → cards: latest regime with its month, confidence, history (about 1991 – 2026), checks passed; S&P 500 on a log scale with three coloured bands (2008–09 and 2020 in the stress colour); colour key; probability strip below.
+- [ ] **N3** Switch *Hindsight* → *Real-time* on the bar → bands start about eight years later and differ in places; no error.
+- [ ] **N4** *Regimes* → table per regime (share, months, spells, typical spell, market return and vol, worst month, up months), input averages, three name boxes showing the automatic names greyed, transition table with expected length, list of stress episodes.
+- [ ] **N5** Type a name in a name box, switch to *Inputs* and back → the name is still there and used in the table and key.
+- [ ] **N6** *Inputs* → coverage table (source, from, to, months) and a line naming the input that limits the history; one chart per input with bands; a short description under each.
+- [ ] **N7** Inputs → tick *Min-vol vs market* → history now starts about 2012 and the coverage line names it; remove it → back to about 1991.
+- [ ] **N8** Untick every input → button reads *No inputs*, "No inputs" panel, no error; *Default inputs* brings the eight back.
+- [ ] **N9** Market *DAX 40 index (Germany)* → Macro data switches to *Germany*, Market name to *German equities* (unless you typed your own); bands now include 2001–03 and 2011.
+- [ ] **N10** Regimes *2*, then *4* → names, colours and tables follow; with 4, *Robustness* flags the rare regime.
+- [ ] **N11** ⚙ → change smoothing, window, *Correlated inputs*, start year → results change; hover each setting → explanation.
+- [ ] **N12** *Robustness* → nine lines with ✓ / ! / ✕, a value and a plain sentence each; BIC table for 2–4 regimes.
+- [ ] **N13** *Save detector* → name it `UAT US` → toast; the button reads *Saved* (no longer green) and *Load detector* reads *Detector: UAT US*; change a setting → *Save changes* (green again). Saving under an existing name shows an orange "replaces it" note first.
+- [ ] **N14** Sidebar → under the *Regime bands* heading, *Detector* lists `UAT US`; choose it → *Reading* switch appears below it.
+- [ ] **N15** Forge → run a backtest → index and drawdown charts show bands; colour key with the share of the period classified; note "No regimes after …" for the last weeks; *By regime* table below.
+- [ ] **N16** Forge on a set that does not follow the S&P 500 (e.g. Pharma) → note that it moves little with US equities.
+- [ ] **N17** Compare → Overview, Drawdowns, Relative show bands; *By regime* view shows one block per pick and regime; with *Regime bands: None* it explains where to choose a detector.
+- [ ] **N18** Sidebar *Reading* → *Real-time* → Forge and Compare bands change.
+- [ ] **N19** Regimes → *Load detector* → *New detector* → defaults; *Load detector* → pick `UAT US` → *Load* → all settings and names come back; *Delete* → settings stay as an unsaved detector, sidebar *Detector* back to *Off*.
+- [ ] **N20** *Save strategy* and *Save results* on the Forge and *Save detector* here share the same green; the button inside each that saves is green too.
 
 ## K. Overall
 

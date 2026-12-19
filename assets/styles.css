@@ -27,6 +27,11 @@
   --gold: #e3a33b;
   --ember: #e2773a;
   --copper: #c9876b;
+  --brass: #b9a45a;
+  /* Saving has one colour on every screen, apart from the screen accents,
+     so "keep this" is always found at a glance. */
+  --save: #3ca17b;
+  --save-soft: rgba(60, 161, 123, 0.14);
 
   --accent: var(--gold);
   --accent-soft: rgba(227, 163, 59, 0.12);
@@ -43,6 +48,11 @@
 [data-testid="stTabPanel"]:has(.screen-inspection) {
   --accent: var(--gold);
   --accent-soft: rgba(227, 163, 59, 0.12);
+}
+
+[data-testid="stTabPanel"]:has(.screen-regimes) {
+  --accent: var(--brass);
+  --accent-soft: rgba(185, 164, 90, 0.12);
 }
 
 [data-testid="stTabPanel"]:has(.screen-forge) {
@@ -67,10 +77,14 @@
 }
 
 [data-testid="stTab"]:not([data-testid="stTabPanel"] *)[data-key="1"] {
-  --accent: var(--ember);
+  --accent: var(--brass);
 }
 
 [data-testid="stTab"]:not([data-testid="stTabPanel"] *)[data-key="2"] {
+  --accent: var(--ember);
+}
+
+[data-testid="stTab"]:not([data-testid="stTabPanel"] *)[data-key="3"] {
   --accent: var(--copper);
 }
 
@@ -945,4 +959,123 @@ hr {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------
+   Regimes: the colour key under a chart, and the robustness checks.
+   --------------------------------------------------------------- */
+
+.regime-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 1.1rem;
+  margin: -0.4rem 0 0.6rem 0.2rem;
+  font-size: 0.82rem;
+  color: var(--muted, #a39881);
+}
+
+.regime-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--text, #efe5cf);
+}
+
+.regime-chip i {
+  display: inline-block;
+  width: 0.8rem;
+  height: 0.8rem;
+  opacity: 0.75;
+}
+
+.regime-legend-note {
+  margin-left: auto;
+}
+
+.regime-checks {
+  border: 1px solid var(--frame);
+  margin-bottom: 1rem;
+}
+
+.regime-check {
+  display: grid;
+  grid-template-columns: 1.6rem 12rem 14rem 1fr;
+  gap: 0.8rem;
+  align-items: baseline;
+  padding: 0.55rem 0.8rem;
+  border-bottom: 1px solid var(--grid);
+  font-size: 0.9rem;
+}
+
+.regime-check:last-child {
+  border-bottom: none;
+}
+
+.regime-check-mark {
+  font-weight: 700;
+  text-align: center;
+}
+
+.regime-check-ok .regime-check-mark { color: #3ca17b; }
+.regime-check-warn .regime-check-mark { color: var(--gold); }
+.regime-check-bad .regime-check-mark { color: #c9593d; }
+
+.regime-check-name {
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.regime-check-value {
+  color: var(--text, #efe5cf);
+}
+
+.regime-check-text {
+  color: var(--muted, #a39881);
+}
+
+/* ---------------------------------------------------------------
+   Save: the buttons that keep work (Save strategy, Save results,
+   Save detector) and the button inside each that does the saving.
+   One colour on every screen, set apart from the screen accents.
+   --------------------------------------------------------------- */
+
+[class*="st-key-save-pop-"] [data-testid="stPopoverButton"] {
+  border-color: var(--save) !important;
+  background: var(--save-soft) !important;
+}
+
+[class*="st-key-save-pop-"] [data-testid="stPopoverButton"],
+[class*="st-key-save-pop-"] [data-testid="stPopoverButton"] * {
+  color: var(--save) !important;
+}
+
+[class*="st-key-save-pop-"] [data-testid="stPopoverButton"]:hover {
+  background: rgba(60, 161, 123, 0.26) !important;
+}
+
+.st-key-lib_save [data-testid="stBaseButton-primary"],
+.st-key-run_save [data-testid="stBaseButton-primary"],
+.st-key-rg_save [data-testid="stBaseButton-primary"] {
+  background-color: var(--save) !important;
+  border-color: var(--save) !important;
+}
+
+/* The Regimes tab's build rows sit on the Forge grid; the regime count
+   fills its column like the fields beside it. */
+[class*="st-key-regimes-build"] [data-testid="stButtonGroup"] [role="radiogroup"] {
+  width: 100%;
+}
+
+[class*="st-key-regimes-build"] [data-testid="stButtonGroup"] button {
+  flex: 1 1 0;
+  min-height: 2.5rem;
+}
+
+[class*="st-key-regimes-bar"] {
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 10px;
 }

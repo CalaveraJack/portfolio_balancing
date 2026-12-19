@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Tuple
 
+from index_lib.config.catalogue import ETFS, INDICES
 from index_lib.config.curves import SYNTHETIC_BONDS
 
 #: Class key -> label, in the order the controls list them. Keys are saved in
@@ -22,6 +23,7 @@ ASSET_CLASSES: Dict[str, str] = {
     "real_estate": "Real estate",
     "commodities": "Commodities",
     "gold": "Gold",
+    "alternatives": "Alternatives",
 }
 
 DEFAULT_ASSET_CLASS = "equity"
@@ -37,6 +39,11 @@ class Instrument:
 
 
 INSTRUMENTS: Dict[str, Instrument] = {
+    # The research sets' ETFs; the hand-written entries below take precedence.
+    **{
+        ticker: Instrument(asset_class, name)
+        for ticker, (asset_class, name) in ETFS.items()
+    },
     # Equities
     "SPY": Instrument("equity", "US large cap (S&P 500)"),
     "QQQ": Instrument("equity", "US Nasdaq-100"),
@@ -47,25 +54,6 @@ INSTRUMENTS: Dict[str, Instrument] = {
     "VGK": Instrument("equity", "Europe"),
     "EWJ": Instrument("equity", "Japan"),
     "EEM": Instrument("equity", "Emerging markets"),
-    **{
-        ticker: Instrument("equity", f"US sector ({ticker})")
-        for ticker in (
-            "XLK",
-            "XLV",
-            "XLF",
-            "XLY",
-            "XLP",
-            "XLE",
-            "XLI",
-            "XLB",
-            "XLU",
-            "XLC",
-        )
-    },
-    **{
-        ticker: Instrument("equity", f"US factor ({ticker})")
-        for ticker in ("MTUM", "QUAL", "USMV", "VLUE", "SIZE")
-    },
     # Government bonds
     "SHY": Instrument("govt_bonds", "US Treasuries 1-3y"),
     "IEF": Instrument("govt_bonds", "US Treasuries 7-10y"),
@@ -114,7 +102,11 @@ def is_synthetic(ticker: str) -> bool:
 
 def describe(ticker: str) -> str:
     instrument = INSTRUMENTS.get(ticker)
-    return instrument.description if instrument else "Single stock"
+    if instrument is not None:
+        return instrument.description
+    if ticker in INDICES:
+        return INDICES[ticker]
+    return "Single stock"
 
 
 def classes_present(tickers: Iterable[str]) -> List[str]:

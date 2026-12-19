@@ -3,7 +3,9 @@ Compare tab: saved results, single stocks and benchmarks, side by side.
 
 One row picks what to compare, with the period rule behind a settings
 button. Below it, sub-tabs: an overview (who leads, the growth chart and the
-numbers), drawdowns, performance relative to one pick, and correlation.
+numbers), drawdowns, performance relative to one pick, correlation, and
+performance by market regime. With a regime detector chosen in the sidebar,
+the time charts are coloured by regime.
 
 The tab reruns on its own (a fragment), so picking something here does not
 redraw the other two tabs, and the results are covered while they redraw.
@@ -12,7 +14,7 @@ redraw the other two tabs, and the results are covered while they redraw.
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import Dict, List, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import pandas as pd
 import streamlit as st
@@ -21,14 +23,15 @@ from index_lib import compare, runs
 from index_lib.config import BENCHMARK_TICKERS, benchmark_group
 from index_lib.datasets import UniverseData
 from index_lib.quality import QualityPolicy, screen as screen_prices
-from index_lib.ui import cache, figures, tables
+from index_lib.regimes.overlay import fit_to_chart
+from index_lib.ui import cache, figures, regime_overlay, tables
 from index_lib.ui.formatting import fmt_pct
 from index_lib.ui.theme import empty_state, kpis, loading_zone, note, plot, screen, subnav
 
 #: Past this many series the charts get hard to read.
 MAX_SENSIBLE = 8
 
-VIEWS = ("Overview", "Drawdowns", "Relative", "Correlation")
+VIEWS = ("Overview", "Drawdowns", "Relative", "Correlation", "By regime")
 
 #: What the columns of the numbers table mean, for their tooltips.
 COLUMN_HELP = {
@@ -204,17 +207,27 @@ def _leaders(stats: pd.DataFrame) -> None:
     )
 
 
-def _overview(comparables, levels: pd.DataFrame, alignment: str) -> None:
+def _regime_notes(regimes, levels: pd.DataFrame) -> None:
+    """The regime legend and where the detector does not cover the chart."""
+    if regimes is not None:
+        regime_overlay.fit_notes(regimes, levels.index)
+
+
+def _overview(comparables, levels: pd.DataFrame, alignment: str, regimes=None) -> None:
     stats = compare.comparison_stats(comparables, alignment=alignment)
     if not stats.empty:
         _leaders(stats)
 
     plot(
-        figures.make_multi_line_fig(
-            "Growth of 100", levels, list(levels.columns), "Rebased level", height=400
+        regime_overlay.bands_on(
+            figures.make_multi_line_fig(
+                "Growth of 100", levels, list(levels.columns), "Rebased level", height=400
+            ),
+            regimes,
         ),
         width="stretch",
     )
+    _regime_notes(regimes, levels)
 
     if not stats.empty:
         table = tables.comparison_stats_frame(stats)
@@ -233,20 +246,24 @@ def _overview(comparables, levels: pd.DataFrame, alignment: str) -> None:
         )
 
 
-def _drawdowns(levels: pd.DataFrame) -> None:
+def _drawdowns(levels: pd.DataFrame, regimes=None) -> None:
     plot(
-        figures.make_multi_line_fig(
-            "Drawdown from the previous high",
-            compare.drawdowns(levels),
-            list(levels.columns),
-            "Drawdown",
-            height=420,
+        regime_overlay.bands_on(
+            figures.make_multi_line_fig(
+                "Drawdown from the previous high",
+                compare.drawdowns(levels),
+                list(levels.columns),
+                "Drawdown",
+                height=420,
+            ),
+            regimes,
         ),
         width="stretch",
     )
+    _regime_notes(regimes, levels)
 
 
-def _relative(levels: pd.DataFrame) -> None:
+def _relative(levels: pd.DataFrame, regimes=None) -> None:
     labels = list(levels.columns)
     if len(labels) < 2:
         note("Pick a second thing to compare to see one relative to the other.")
@@ -268,15 +285,19 @@ def _relative(levels: pd.DataFrame) -> None:
             note("Nothing overlaps with this one to measure against.")
             return
         plot(
-            figures.make_multi_line_fig(
-                f"Relative to {baseline}",
-                relative,
-                list(relative.columns),
-                "Rebased ratio",
-                height=420,
+            regime_overlay.bands_on(
+                figures.make_multi_line_fig(
+                    f"Relative to {baseline}",
+                    relative,
+                    list(relative.columns),
+                    "Rebased ratio",
+                    height=420,
+                ),
+                regimes,
             ),
             width="stretch",
         )
+        _regime_notes(regimes, relative)
 
 
 def _correlation(comparables, alignment: str) -> None:
@@ -294,6 +315,34 @@ def _correlation(comparables, alignment: str) -> None:
     )
 
 
+def _by_regime(levels: pd.DataFrame, regimes) -> None:
+    if regimes is None:
+        empty_state(
+            "No regime detector chosen",
+            "Choose one under **Regime bands** in the sidebar, or build one on "
+            "the **Regimes** tab.",
+        )
+        return
+    fit = regime_overlay.fit_notes(regimes, levels.index)
+    if not fit.usable:
+        return
+    regime_overlay.show_performance(regimes, levels)
+    market = regimes.result.spec.market_name
+    loose = []
+    for column in levels.columns:
+        line = fit_to_chart(
+            regimes.labels, levels.index, level=levels[column],
+            market_monthly=regimes.result.market_monthly,
+        )
+        if line.correlation is not None and line.correlation < 0.3:
+            loose.append(f"{column} ({line.correlation:.2f})")
+    if loose:
+        note(
+            f"These move little with {market}, so its regimes may not describe "
+            f"them: {', '.join(loose)}."
+        )
+
+
 # ---------------------------------------------------------------------------
 # The tab
 # ---------------------------------------------------------------------------
@@ -307,6 +356,7 @@ def render(
     history_start: str = "2022-01-01",
     data_dir: str = "data",
     quality_policy: QualityPolicy = QualityPolicy(),
+    regimes: Optional[regime_overlay.ActiveRegimes] = None,
 ) -> None:
     screen("compare")
 
@@ -418,10 +468,12 @@ def render(
             return
 
         if view == "Overview":
-            _overview(comparables, levels, alignment)
+            _overview(comparables, levels, alignment, regimes)
         elif view == "Drawdowns":
-            _drawdowns(levels)
+            _drawdowns(levels, regimes)
         elif view == "Relative":
-            _relative(levels)
+            _relative(levels, regimes)
+        elif view == "By regime":
+            _by_regime(levels, regimes)
         else:
             _correlation(comparables, alignment)

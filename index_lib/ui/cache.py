@@ -111,3 +111,29 @@ def get_benchmark_data(
     is built on.
     """
     return load_data(tickers, start=start, data_dir=data_dir, cache_mode=cache_mode)
+
+
+#: Regime detectors read their market and gauges from as far back as the
+#: cache reaches, whatever history the working set is loaded with.
+REGIME_HISTORY_START = "1990-01-01"
+
+
+@st.cache_resource(show_spinner=False)
+def get_regime_prices(
+    tickers: Tuple[str, ...], *, data_dir: str, cache_mode: str
+) -> UniverseData:
+    """Prices a regime detector reads: its market, VIX, MOVE, yields, factor funds."""
+    return load_data(
+        tickers, start=REGIME_HISTORY_START, data_dir=data_dir, cache_mode=cache_mode
+    )
+
+
+@st.cache_data(show_spinner=False, max_entries=32)
+def detect_regimes(_prices: UniverseData, _macro: MacroData, spec, token: str):
+    """
+    A detector's result. Only the model part of the spec is in the key, so
+    renaming regimes does not refit; the names are put back afterwards.
+    """
+    from index_lib.regimes import detect
+
+    return detect(spec, _prices.close, _macro)
