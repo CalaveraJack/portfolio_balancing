@@ -1,19 +1,28 @@
 """
 Regenerate the README screenshots.
 
-Starts the app on its own port against the local cache, seeds enough saved work
-that the library and comparison views have something to show, captures each tab,
-then removes exactly what it created.
+Starts the app on its own port against the local cache and walks through every
+tab the way a reader would: the data, a regime detector, The Bookshelf (a
+balanced multi-asset portfolio) with its regime bands, holdings, risk and a
+simulation, and its saved results compared with the S&P 500.
 
     uv run python scripts/screenshots.py
+
+The Bookshelf, its saved results and the detector "US equities · macro" are
+used if they are saved already (``scripts/seed_bookshelf.py``); otherwise they
+are seeded first and removed again afterwards.
 
 Needs the dev dependencies (playwright) and a browser:
 
     uv run python -m playwright install chromium
+
+The local cache must hold the Global Multi-Asset + Synthetic Rates set from
+2015, and the S&P 500 from 1990 for the detector.
 """
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import sys
@@ -21,15 +30,23 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
-from typing import List
+from typing import List, Set
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "docs" / "screenshots"
+SAVED = ROOT / "saved_strategies"
 PORT = 8599
 BASE_URL = f"http://localhost:{PORT}"
 
 VIEWPORT = {"width": 1680, "height": 1500}
 SCALE = 2  # retina-ish, so text stays readable in the README
+
+BOOK_NAME = "The Bookshelf"
+DETECTOR_NAME = "US equities · macro"
+#: The history the portfolio is meant to be loaded with (see seed_bookshelf).
+HISTORY = "2015"
+#: Shown on Data Inspection: small enough for the overview to read.
+INSPECTION_SET = "Multi-asset (ETFs)"
 
 # Streamlit's own chrome is not part of the app.
 HIDE_CHROME = """
@@ -55,155 +72,149 @@ def wait_for_app(timeout: float = 120.0) -> None:
     raise RuntimeError("The app did not start in time.")
 
 
-def seed_demo_work() -> List[Path]:
-    """
-    Give the library and comparison views something to show.
+def _saved_files() -> Set[Path]:
+    return {p for p in SAVED.rglob("*") if p.is_file()} if SAVED.exists() else set()
 
-    Returns what was created, so it can be removed again afterwards.
+
+def ensure_demo_work() -> List[Path]:
+    """
+    Make sure The Bookshelf, its saved results and the detector exist. Returns
+    whatever had to be created, so it can be removed again afterwards.
     """
     sys.path.insert(0, str(ROOT))
-
     from index_lib import library, runs
-    from index_lib.config import universe_tickers
-    from index_lib.datasets import load_data, load_rates_data
-    from index_lib.runner import run_backtest
-    from index_lib.strategy import OverlayConfig, StrategyConfig, UniverseSelection
+    from index_lib.regimes import spec as regime_spec
 
-    created: List[Path] = []
+    have_book = library.template_path(BOOK_NAME).exists()
+    have_run = any(r.name.startswith(BOOK_NAME) for r in runs.list_runs())
+    have_detector = regime_spec.exists(DETECTOR_NAME)
+    if have_book and have_run and have_detector:
+        return []
 
-    data = load_data(
-        universe_tickers("pharma"),
-        start="2022-01-01",
-        data_dir=str(ROOT / "data"),
-        cache_mode="cache",
-    )
-    rates = load_rates_data(
-        start="2022-01-01", data_dir=str(ROOT / "data"), cache_mode="cache"
-    )
+    print("  seeding The Bookshelf (scripts/seed_bookshelf.py)")
+    before = _saved_files()
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import seed_bookshelf
 
-    constituents = [t for t in data.close.columns][:8]
-    selection = UniverseSelection.from_ui(universe="pharma", constituents=constituents)
-
-    overlay = OverlayConfig.from_ui(
-        enabled=False,
-        target_vol_pct=None,
-        vol_lookback=None,
-        max_leverage=None,
-        min_leverage=None,
-        borrow_spread_pct=None,
-    )
-
-    def config(method: str) -> StrategyConfig:
-        return StrategyConfig.from_ui(
-            method=method,
-            rebalance="monthly",
-            lookback=126,
-            cov_lookback=126,
-            cap_pct=100.0,
-            start="2022-01-01",
-            end=None,
-            optimizer_form="long_only",
-            min_weight_pct=0.0,
-            max_weight_pct=100.0,
-            net_exposure_pct=100.0,
-            max_gross_exposure_pct=150.0,
-            short_borrow_cost_pct=0.0,
-            rf_rate_pct=0.0,
-            cov_estimator="sample",
-        )
-
-    # A saved portfolio, so the library shows both kinds.
-    created.append(
-        library.save_template(
-            "Healthcare min-var",
-            config("min_var"),
-            overlay,
-            stocks=library.stocks_from_selection(selection),
-            description="Eight healthcare names, minimum variance",
-        )
-    )
-    created.append(
-        library.save_template(
-            "Equal weight baseline",
-            config("equal"),
-            overlay,
-            description="Settings only, runs on any stock set",
-        )
-    )
-
-    # Two recorded runs, so the comparison has something to compare.
-    for name, method in (("Equal weight", "equal"), ("Minimum variance", "min_var")):
-        cfg = config(method)
-        result = run_backtest(data, rates, cfg, selection, overlay)
-        record = runs.save_run(
-            name,
-            result,
-            cfg,
-            overlay,
-            selection,
-            data_mode="cache",
-            data_vintage=data.vintage,
-        )
-        created.append(runs.run_path(record.run_id))
-
-    return created
+    seed_bookshelf.main()
+    created = sorted(_saved_files() - before)
+    # A saved result is a folder of files; remove it whole.
+    runs_dir = SAVED / "runs"
+    folders = {p.parent for p in created if p.parent.parent == runs_dir}
+    return [p for p in created if p.parent not in folders] + sorted(folders)
 
 
-def _open_panel(page, label: str) -> None:
-    """Expanders start closed, which would hide the very thing being shown."""
-    for selector in (
-        f'[data-testid="stExpander"] summary:has-text("{label}")',
-        f'summary:has-text("{label}")',
-        f'details:has-text("{label}") summary',
-    ):
-        try:
-            element = page.locator(selector).first
-            if element.count() and element.is_visible():
-                element.click()
-                page.wait_for_timeout(700)
-                return
-        except Exception:
-            continue
+# ---------------------------------------------------------------------------
+# Driving the app
+# ---------------------------------------------------------------------------
 
 
-def _choose(page, label: str, option: str) -> None:
-    """Pick an option from a Streamlit selectbox."""
+def _settle(page, extra: int = 2_000) -> None:
+    """Wait until the app has stopped running, then a moment for charts."""
+    for _ in range(480):
+        if not page.locator('[data-testid="stStatusWidgetRunningIcon"]').count():
+            break
+        page.wait_for_timeout(500)
+    page.wait_for_timeout(extra)
+
+
+def _visible(locator):
+    found = [x for x in locator.all() if x.is_visible()]
+    return found[0] if found else None
+
+
+def _panel(page, label: str, *, open: bool) -> None:
+    """Open or close an expander (a click only toggles, so look first)."""
+    summary = _visible(page.locator("summary", has_text=label))
+    if summary is None:
+        return
+    is_open = summary.evaluate("el => el.parentElement.open")
+    if bool(is_open) != open:
+        summary.click()
+        page.wait_for_timeout(700)
+
+
+def _choose(page, label: str, option: str, *, wait: int = 4_000) -> None:
+    """Pick an option from a visible Streamlit selectbox (option: a prefix)."""
     try:
-        page.get_by_label(label, exact=False).first.click()
-        page.wait_for_timeout(800)
-        page.get_by_role("option", name=option).first.click()
-        page.wait_for_timeout(6_000)
+        box = _visible(page.locator('[data-testid="stSelectbox"]', has_text=label))
+        if box is None:
+            raise LookupError("no visible selectbox")
+        box.click()
+        page.wait_for_timeout(500)
+        # Long lists are virtual: only the options in view exist, so filter.
+        page.keyboard.type(option)
+        page.wait_for_timeout(600)
+        page.get_by_role("option", name=re.compile("^" + re.escape(option))).first.click()
+        _settle(page, wait)
     except Exception as exc:
+        page.keyboard.press("Escape")
         print(f"    (could not set {label!r} to {option!r}: {exc})")
 
 
-def _shot(page, filename: str, *, section: str = "") -> None:
+def _click(page, selector: str, what: str, *, wait: int = 2_000) -> bool:
+    try:
+        # A view drawn in a fragment can appear a moment after the app idles.
+        for _ in range(30):
+            target = _visible(page.locator(selector))
+            if target is not None:
+                break
+            page.wait_for_timeout(500)
+        if target is None:
+            raise LookupError("not on screen")
+        target.click()
+        _settle(page, wait)
+        return True
+    except Exception as exc:
+        print(f"    (could not press {what}: {exc})")
+        return False
+
+
+def _popover(page, label: str) -> bool:
+    """Open a popover by the start of its button's label."""
+    return _click(
+        page,
+        f'[data-testid="stPopoverButton"]:has-text("{label}")',
+        f"{label!r}",
+        wait=1_200,
+    )
+
+
+def _shot(
+    page, filename: str, *, section: str = "", top: bool = False, anchor=None
+) -> None:
     """
-    Capture the viewport, optionally scrolled to one of the app's own sections.
+    Capture the viewport, scrolled to one of the app's section headings, or
+    to the top of the page.
 
     Anchors on the `section-header` elements the app emits. Page text is not a
     reliable anchor: tab labels collide with section names, and the contents of
     an st.dataframe are drawn on a canvas rather than put in the DOM.
     """
-    if section:
-        locator = page.locator(".section-header", has_text=section).first
-
-        if locator.count() == 0:
+    _settle(page)
+    # Park the pointer in the empty right margin: no hover highlights.
+    page.mouse.move(VIEWPORT["width"] - 5, VIEWPORT["height"] - 5)
+    if anchor is not None:
+        # An element to put at the top, for views without a section heading.
+        anchor.evaluate("el => el.scrollIntoView({block: 'start', behavior: 'instant'})")
+        page.wait_for_timeout(2_500)
+    elif section:
+        heading = _visible(page.locator(".section-header", has_text=section))
+        if heading is None:
             print(f"    (no section called {section!r})")
         else:
-            # block:"start" puts the heading at the top of the scroller, which
-            # window.scrollBy cannot do: Streamlit scrolls an inner container,
-            # not the window.
-            locator.evaluate(
+            # Streamlit scrolls an inner container, not the window.
+            heading.evaluate(
                 "el => el.scrollIntoView({block: 'start', behavior: 'instant'})"
             )
             page.wait_for_timeout(2_500)
-
-    offset = page.evaluate(
-        "document.querySelector('[data-testid=\"stMain\"]')?.scrollTop ?? 0"
-    )
+    elif top:
+        page.locator('[data-testid="stTab"]').first.evaluate(
+            "el => el.scrollIntoView({block: 'start', behavior: 'instant'})"
+        )
+        page.wait_for_timeout(1_000)
     page.screenshot(path=str(OUTPUT / filename))
-    print(f"  captured {filename} (offset={offset:.0f}px)")
+    print(f"  captured {filename}")
 
 
 def capture() -> None:
@@ -214,63 +225,150 @@ def capture() -> None:
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         page = browser.new_page(viewport=VIEWPORT, device_scale_factor=SCALE)
-
         page.goto(BASE_URL, wait_until="networkidle")
 
-        # Inactive tabs are rendered but hidden, so wait on the sidebar, which is
-        # always visible, and then on a chart actually having drawn.
-        page.wait_for_selector('[data-testid="stSidebar"]', timeout=120_000)
-        page.wait_for_selector(".js-plotly-plot", timeout=120_000)
-
+        # Inactive tabs are rendered but hidden, so wait on the sidebar, which
+        # is always visible, and then on a chart having drawn.
+        page.wait_for_selector('[data-testid="stSidebar"]', timeout=180_000)
+        page.wait_for_selector(".js-plotly-plot", state="attached", timeout=180_000)
+        _settle(page, 4_000)
         page.add_style_tag(content=HIDE_CHROME)
-        page.wait_for_timeout(6_000)
 
         def tab(label: str) -> None:
             page.get_by_role("tab", name=label).click()
-            page.evaluate("window.scrollTo(0, 0)")
-            page.wait_for_timeout(4_000)
+            _settle(page)
+            page.locator('[data-testid="stTab"]').first.evaluate(
+                "el => el.scrollIntoView({block: 'start', behavior: 'instant'})"
+            )
 
-        tab("Macro & Funding")
-        _shot(page, "macro_funding.png")
+        def pill(label: str) -> None:
+            """Views are segmented controls, exposed as radios, not tabs."""
+            # A popover left open would catch the click.
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(300)
+            button = _visible(page.get_by_role("radio", name=label, exact=True))
+            if button is None:
+                print(f"    (could not open {label!r})")
+                return
+            button.click()
+            _settle(page)
 
-        tab("Universe Diagnostics")
-        _shot(page, "universe_diagnostics.png")
+        # The sidebar first: the history the portfolio needs, a small set for
+        # the data views, and the regime bands every later chart carries.
+        _panel(page, "Settings", open=True)
+        _choose(page, "History from", HISTORY)
+        _choose(page, "Asset set", INSPECTION_SET)
+        _choose(page, "Detector", DETECTOR_NAME)
 
+        # ---- Data Inspection --------------------------------------------
+        tab("Data Inspection")
+        pill("Summary & Data")
+        pill("Overview")
+        # The reruns above can draw the panel closed again, so open it once more.
+        _panel(page, "Settings", open=True)
+        _shot(page, "settings.png")
+        _panel(page, "Settings", open=False)  # the sidebar stays quiet
+        _shot(page, "universe.png")
+        pill("Correlation")
+        _shot(page, "universe_correlation.png")
+
+        pill("Rates")
+        for view, filename in (
+            ("Snapshot", "rates.png"),
+            ("Over time", "rates_surface.png"),
+            ("Factors", "rates_factors.png"),
+            ("Moves", "rates_moves.png"),
+        ):
+            pill(view)
+            _shot(page, filename)
+        _choose(page, "Curve", "EUR AAA government")
+        pill("Snapshot")
+        _shot(page, "rates_eur.png")
+
+        pill("FX")
+        _shot(page, "fx.png")
+        pill("Macro")
+        _shot(page, "macro.png")
+
+        # ---- Regimes ---------------------------------------------------------
+        tab("Regimes")
+        if _popover(page, "Load detector"):
+            _choose(page, "Saved detectors", DETECTOR_NAME, wait=1_000)
+            _click(page, ".st-key-rg_load button", "Load", wait=4_000)
+            page.keyboard.press("Escape")
+        pill("Overview")
+        _shot(page, "regimes.png", top=True)
+        if _popover(page, "8 inputs"):
+            _shot(page, "regimes_build.png", top=True)
+            page.keyboard.press("Escape")
+            _settle(page, 800)
+        pill("Regimes")
+        _shot(page, "regimes_profile.png", section="What each regime looks like")
+        pill("Inputs")
+        _shot(page, "regimes_inputs.png", section="Inputs over time")
+        pill("Robustness")
+        _shot(page, "regimes_robustness.png", top=True)
+
+        # ---- Strategy Forge ----------------------------------------------
         tab("Strategy Forge")
-        _open_panel(page, "Strategy Library")
-        _open_panel(page, "Saved Runs")
-        page.wait_for_timeout(2_000)
-        _shot(page, "strategy_forge.png")
+        if _popover(page, "Load strategy"):
+            _choose(page, "Saved strategies", BOOK_NAME, wait=1_000)
+            # Loading switches the asset set, so the whole page reloads.
+            _click(page, ".st-key-lib_load button", "Load", wait=8_000)
+            page.keyboard.press("Escape")
+        tab("Strategy Forge")
+        _click(page, ".st-key-forge_run button", "Run backtest", wait=6_000)
+        pill("Performance")
+        _shot(page, "strategy_forge.png", top=True)
+        _shot(page, "forge_by_regime.png", section="By regime")
 
-        # An optimizer, so the diagnostics include what the solver reported.
-        _choose(page, "Construction method", "CM.1.0  Minimum Variance")
-        has_optimizer = page.locator(
-            ".section-header", has_text="What the optimizer did"
-        ).count()
-        print(f"    optimizer panel present: {bool(has_optimizer)}")
-        _shot(page, "strategy_diagnostics.png", section="Diagnostics")
+        pill("Holdings")
+        _shot(page, "holdings.png", top=True)
+        pill("International equity")
+        _shot(page, "holdings_sleeve.png", top=True)
+        pill("Currency")
+        _shot(page, "holdings_currency.png", top=True)
 
-        # The simulation panel is empty until something has been simulated.
-        try:
-            page.get_by_role(
-                "button", name="Run Monte Carlo"
-            ).scroll_into_view_if_needed()
-            page.get_by_role("button", name="Run Monte Carlo").click()
-            page.wait_for_timeout(25_000)
-        except Exception as exc:
-            print(f"    (Monte Carlo did not run: {exc})")
+        pill("Risk")
+        _shot(page, "strategy_diagnostics.png", top=True)
+        pill("Overlay")
+        # The overlay's charts sit below the fold; start at the view's pills.
+        _shot(
+            page,
+            "forge_overlay.png",
+            anchor=_visible(page.get_by_role("radio", name="Overlay", exact=True)),
+        )
 
-        _shot(page, "monte_carlo.png", section="Monte Carlo Simulation")
+        pill("Simulation")
+        _click(page, ".st-key-mc_run button", "Run (simulation)", wait=4_000)
+        _shot(page, "monte_carlo.png", top=True)
 
+        # ---- Compare -------------------------------------------------------
+        # The Bookshelf's saved results are preselected as the newest.
         tab("Compare")
-        _shot(page, "compare.png")
+        try:
+            page.locator(".st-key-cmp_benchmarks").first.click()
+            page.keyboard.type("SPY")
+            page.wait_for_timeout(800)
+            page.get_by_role("option", name=re.compile(r"^SPY ·")).first.click()
+            page.keyboard.press("Escape")
+            _settle(page, 4_000)
+        except Exception as exc:
+            page.keyboard.press("Escape")
+            print(f"    (could not add SPY: {exc})")
+        pill("Overview")
+        _shot(page, "compare.png", top=True)
+        pill("Drawdowns")
+        _shot(page, "compare_drawdowns.png", top=True)
+        pill("By regime")
+        _shot(page, "compare_by_regime.png", top=True)
 
         browser.close()
 
 
 def main() -> int:
-    print("Seeding demo work...")
-    created = seed_demo_work()
+    print("Checking the demo work...")
+    created = ensure_demo_work()
 
     print(f"Starting the app on port {PORT}...")
     server = subprocess.Popen(
@@ -301,7 +399,8 @@ def main() -> int:
         except subprocess.TimeoutExpired:
             server.kill()
 
-        print("Removing the demo work...")
+        if created:
+            print("Removing the demo work it seeded...")
         for path in created:
             if path.is_dir():
                 shutil.rmtree(path, ignore_errors=True)

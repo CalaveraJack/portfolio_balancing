@@ -21,14 +21,25 @@ def app(tmp_path, monkeypatch) -> AppTest:
     return at
 
 
+def _backtest(app: AppTest) -> None:
+    """Press Run backtest, if the results do not already match the settings."""
+    if any(button.key == "forge_run" for button in app.button):
+        app.button(key="forge_run").click().run()
+
+
 def _record(app: AppTest, name: str) -> None:
+    _backtest(app)
     app.session_state["run_name"] = name
     app.run()
     app.button(key="run_save").click().run()
 
 
 def test_recording_keeps_the_settings_and_the_numbers(app: AppTest, tmp_path):
-    app.session_state["forge_method"] = "min_var"
+    # A small set: minimum variance on the 500-name default takes minutes.
+    app.session_state["universe_key"] = "pharma"
+    app.run()
+    sid = app.session_state["forge_sleeves"][0]["id"]
+    app.session_state[f"forge_s{sid}_method"] = "min_var"
     app.run()
 
     _record(app, "June min-var")
@@ -50,13 +61,16 @@ def test_recording_keeps_the_settings_and_the_numbers(app: AppTest, tmp_path):
     assert not result.index_level.empty
 
 
-def test_a_run_needs_a_name(app: AppTest, tmp_path):
+def test_a_run_without_a_name_gets_one(app: AppTest, tmp_path):
+    """Naming is not a reason to refuse: the run is named after what it is."""
+    _backtest(app)
     app.session_state["run_name"] = "   "
     app.run()
     app.button(key="run_save").click().run()
 
-    assert runs.list_runs(directory=tmp_path) == []
-    assert any("name" in w.value.lower() for w in app.warning)
+    (record,) = runs.list_runs(directory=tmp_path)
+    assert "Equal Weight" in record.name
+    assert " to " in record.name
 
 
 def test_opening_a_run_shows_it_and_closing_returns_to_live(app: AppTest, tmp_path):
@@ -74,6 +88,29 @@ def test_opening_a_run_shows_it_and_closing_returns_to_live(app: AppTest, tmp_pa
 
     assert not app.exception, [e.value for e in app.exception]
     assert not any("Recorded" in i.value for i in app.info)
+
+
+def test_running_the_backtest_closes_saved_results(app: AppTest, tmp_path):
+    """Otherwise the new backtest would sit hidden behind "Up to date"."""
+    app.session_state["universe_key"] = "pharma"
+    app.run()
+    _record(app, "Recorded")
+    run_id = runs.list_runs(directory=tmp_path)[0].run_id
+
+    # A different book, then the saved results opened over it.
+    sid = app.session_state["forge_sleeves"][0]["id"]
+    app.session_state[f"forge_s{sid}_method"] = "min_var"
+    app.run()
+    app.session_state["run_selected"] = run_id
+    app.run()
+    app.button(key="run_open").click().run()
+    assert any("Recorded" in i.value for i in app.info)
+
+    app.button(key="forge_run").click().run()
+
+    assert not app.exception, [e.value for e in app.exception]
+    assert not any("Recorded" in i.value for i in app.info)
+    assert any(b.key == "forge_run_fresh" for b in app.button)
 
 
 def test_fresh_data_offers_no_choice(app: AppTest, tmp_path):

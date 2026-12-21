@@ -22,6 +22,8 @@ OPTIMIZER_METHODS = {
     "max_diversification",
 }
 
+BOND_METHODS = {"duration_parity", "target_duration", "carry_tilt"}
+
 # What the optimizer reports about each solve. The full payload also carries the
 # covariance matrix and the expected-return vector, which are far too large to
 # keep for every rebalance; these are the scalars worth recording.
@@ -80,6 +82,57 @@ def _has_sufficient_history(hist: pd.DataFrame, min_obs: int) -> bool:
     return len(usable_cols) >= 2
 
 
+def _solve(
+    hist: pd.DataFrame,
+    method: str,
+    *,
+    lookback: int,
+    weight_kwargs: Dict[str, object],
+    initial: bool,
+) -> Tuple[pd.Series, Optional[Dict[str, object]]]:
+    """
+    Target weights for one pool of holdings, and the optimizer's report if one ran.
+
+    Optimizers need return history, so they start equal-weighted and fall back to
+    equal weight until there is enough of it.
+    """
+    invested = float(weight_kwargs["net_exposure"])
+
+    if method in OPTIMIZER_METHODS:
+        if initial:
+            return _equal_weights(hist.columns, invested), None
+
+        if not _has_sufficient_history(hist, min_obs=max(20, min(int(lookback), 60))):
+            return _equal_weights(hist.columns, invested), _blank_diagnostics(
+                "not enough history yet; fell back to equal weight"
+            )
+
+        w, solver_report = compute_weights(
+            hist, method, return_diagnostics=True, **weight_kwargs
+        )
+        return w, {f: solver_report.get(f) for f in OPTIMIZER_DIAGNOSTIC_FIELDS}
+
+    return compute_weights(hist, method, **weight_kwargs), None
+
+
+def _bond_inputs(method, durations, carry, target, *, before) -> Dict[str, object]:
+    """A bond rule's inputs as last known before the rebalance date."""
+    if method not in BOND_METHODS:
+        return {}
+
+    def last(frame):
+        if frame is None or frame.empty:
+            return None
+        known = frame.loc[: before - pd.Timedelta(days=1)]
+        return known.ffill().iloc[-1] if not known.empty else frame.bfill().iloc[0]
+
+    return dict(
+        bond_duration=last(durations),
+        bond_carry=last(carry),
+        target_duration=target,
+    )
+
+
 def build_index_series(
     close: pd.DataFrame,
     constituents: Sequence[str],
@@ -102,6 +155,9 @@ def build_index_series(
     cov_estimator: str = "sample",
     cash_rates: Optional[pd.Series] = None,
     short_rates: Optional[pd.Series] = None,
+    target_duration: float = 7.0,
+    bond_durations: Optional[pd.DataFrame] = None,
+    bond_carry: Optional[pd.DataFrame] = None,
 ) -> Tuple[pd.Series, pd.DataFrame, pd.Series, pd.DataFrame]:
     """
     Backtest a long-only strategy with periodic rebalancing and daily weight drift.
@@ -114,6 +170,9 @@ def build_index_series(
     - Missing returns are handled by dropping unavailable names and
       renormalizing weights.
     """
+    any_optimizer = method in OPTIMIZER_METHODS
+    any_lookback = method in LOOKBACK_METHODS
+    any_cap_weight = method == "cap_weight"
     if optimizer_form not in {"long_only", "long_short"}:
         raise ValueError("optimizer_form must be 'long_only' or 'long_short'.")
 
@@ -149,7 +208,7 @@ def build_index_series(
 
     caps_series_init = None
 
-    if method == "cap_weight" and market_caps is not None:
+    if any_cap_weight and market_caps is not None:
         first_date = px.index[0]
 
         if first_date in market_caps.index:
@@ -160,15 +219,17 @@ def build_index_series(
                 caps_series_init = market_caps.loc[available_dates[-1]]
     # Initial state before the first rebalance.
     # Optimizers require historical returns, so they must not be called on px.iloc[:1].
-    if method in OPTIMIZER_METHODS:
-        w = _equal_weights(px.columns, net_exposure)
-    else:
-        w = compute_weights(
-            px.iloc[:1],
-            method,
+    w, _ = _solve(
+        px.iloc[:1],
+        method,
+        lookback=lookback,
+        weight_kwargs=dict(
             lookback=lookback,
             cap=cap,
             market_caps=caps_series_init,
+            **_bond_inputs(
+                method, bond_durations, bond_carry, target_duration, before=px.index[0]
+            ),
             optimizer_form=optimizer_form,
             min_weight=min_weight,
             max_weight=max_weight,
@@ -177,7 +238,9 @@ def build_index_series(
             short_borrow_cost=short_borrow_cost,
             risk_free_rate=risk_free_rate,
             cov_estimator=cov_estimator,
-        )
+        ),
+        initial=True,
+    )
 
     level = float(base_level)
     levels: List[Tuple[pd.Timestamp, float]] = []
@@ -192,14 +255,14 @@ def build_index_series(
             else:
                 hist_px = px.iloc[:hist_end]
 
-                if method in LOOKBACK_METHODS:
+                if any_lookback:
                     hist = hist_px.tail(max(lookback + 1, 2))
                 else:
                     hist = hist_px
 
             caps_series = None
 
-            if method == "cap_weight" and market_caps is not None:
+            if any_cap_weight and market_caps is not None:
                 if dt in market_caps.index:
                     caps_series = market_caps.loc[dt]
                 else:
@@ -219,6 +282,9 @@ def build_index_series(
                 lookback=lookback,
                 cap=cap,
                 market_caps=caps_series,
+                **_bond_inputs(
+                    method, bond_durations, bond_carry, target_duration, before=dt
+                ),
                 optimizer_form=optimizer_form,
                 min_weight=min_weight,
                 max_weight=max_weight,
@@ -229,24 +295,17 @@ def build_index_series(
                 cov_estimator=cov_estimator,
             )
 
-            if method in OPTIMIZER_METHODS and not _has_sufficient_history(
+            w, report = _solve(
                 hist,
-                min_obs=max(20, min(int(lookback), 60)),
-            ):
-                w = _equal_weights(hist.columns, net_exposure)
-                optimizer_records[dt] = _blank_diagnostics(
-                    "not enough history yet; fell back to equal weight"
+                method,
+                lookback=lookback,
+                weight_kwargs=weight_kwargs,
+                initial=False,
+            )
+            if any_optimizer:
+                optimizer_records[dt] = report or _blank_diagnostics(
+                    "no holdings to optimise"
                 )
-            elif method in OPTIMIZER_METHODS:
-                w, solver_report = compute_weights(
-                    hist, method, return_diagnostics=True, **weight_kwargs
-                )
-                optimizer_records[dt] = {
-                    field: solver_report.get(field)
-                    for field in OPTIMIZER_DIAGNOSTIC_FIELDS
-                }
-            else:
-                w = compute_weights(hist, method, **weight_kwargs)
 
             weights_hist[dt] = w
 

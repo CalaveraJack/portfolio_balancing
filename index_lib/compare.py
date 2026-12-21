@@ -25,7 +25,7 @@ ALIGNMENTS = {
 }
 
 KIND_LABELS = {
-    "run": "run",
+    "run": "saved result",
     "stock": "stock",
     "benchmark": "benchmark",
 }
@@ -129,7 +129,9 @@ def relative_to(levels: pd.DataFrame, baseline: str) -> pd.DataFrame:
     if ratio.empty:
         return ratio
 
-    return ratio / ratio.iloc[0] * BASE_LEVEL
+    # Each from its own first value: compared since each start, a series that
+    # begins later than the first row would otherwise come out all blank.
+    return ratio / ratio.bfill().iloc[0] * BASE_LEVEL
 
 
 def hit_rate(level: pd.Series) -> float:

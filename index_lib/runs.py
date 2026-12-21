@@ -17,7 +17,7 @@ import shutil
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import pandas as pd
 
@@ -25,7 +25,6 @@ from index_lib import __version__
 from index_lib.library import slugify
 from index_lib.runner import BacktestResult
 from index_lib.strategy import (
-    CONFIG_FIELDS,
     OVERLAY_FIELDS,
     OverlayConfig,
     StrategyConfig,
@@ -50,7 +49,25 @@ _FRAME_FILES = {
     "daily_weights": "daily_weights.parquet",
     "overlay": "overlay.parquet",
     "optimizer": "optimizer.parquet",
+    "sleeve_weights": "sleeve_weights.parquet",
+    "sleeve_holdings": "sleeve_holdings.parquet",
 }
+
+#: Joins a sleeve and a ticker into one column name; parquet wants flat names.
+_PAIR = " :: "
+
+
+def _flatten(frame: Optional[pd.DataFrame]) -> Optional[pd.DataFrame]:
+    if frame is None or not isinstance(frame.columns, pd.MultiIndex):
+        return frame
+    return frame.set_axis([_PAIR.join(c) for c in frame.columns], axis=1)
+
+
+def _unflatten(frame: Optional[pd.DataFrame]) -> Optional[pd.DataFrame]:
+    if frame is None or frame.empty:
+        return frame
+    pairs = [tuple(c.split(_PAIR, 1)) for c in frame.columns]
+    return frame.set_axis(pd.MultiIndex.from_tuples(pairs), axis=1)
 
 
 class RunError(RuntimeError):
@@ -105,7 +122,7 @@ def _record_to_dict(record: RunRecord) -> Dict[str, object]:
         "app_version": record.app_version,
         "data_mode": record.data_mode,
         "data_vintage": record.data_vintage,
-        "config": {f: getattr(record.config, f) for f in CONFIG_FIELDS},
+        "config": record.config.saved_fields(),
         "window": {"start": record.config.start, "end": record.config.end},
         "overlay": {f: getattr(record.overlay, f) for f in OVERLAY_FIELDS},
         "stocks": {
@@ -129,10 +146,13 @@ def _record_from_dict(payload: Dict[str, object]) -> RunRecord:
     return RunRecord(
         run_id=str(payload.get("run_id", "")),
         name=str(payload.get("name", "")),
-        config=StrategyConfig(
-            start=window.get("start"),
-            end=window.get("end"),
-            **(payload.get("config") or {}),
+        config=StrategyConfig.from_saved(
+            {
+                **(payload.get("config") or {}),
+                "start": window.get("start"),
+                "end": window.get("end"),
+            },
+            tuple(stocks.get("constituents", ())),
         ),
         overlay=OverlayConfig(**(payload.get("overlay") or {})),
         selection=UniverseSelection(
@@ -166,8 +186,15 @@ def save_run(
     if result.is_empty:
         raise RunError("There is nothing to record: the backtest produced no data.")
 
+    # Two runs saved in the same second under the same name would share an id,
+    # and the second would overwrite the first.
+    run_id = base_id = new_run_id(name)
+    copy = 2
+    while run_path(run_id, directory=directory).exists():
+        run_id, copy = f"{base_id}-{copy}", copy + 1
+
     record = RunRecord(
-        run_id=new_run_id(name),
+        run_id=run_id,
         name=name.strip(),
         config=config,
         overlay=overlay,
@@ -197,7 +224,7 @@ def save_run(
         series.to_frame(series.name or attribute).to_parquet(path / filename)
 
     for attribute, filename in _FRAME_FILES.items():
-        frame = getattr(result, attribute)
+        frame = _flatten(getattr(result, attribute))
         if frame is not None and not frame.empty:
             frame.to_parquet(path / filename)
 
@@ -249,6 +276,8 @@ def load_result(run_id: str, *, directory: Optional[Path] = None) -> BacktestRes
         overlay=_frame("overlay"),
         stats=record.stats,
         optimizer=_frame_or_empty("optimizer"),
+        sleeve_weights=_frame("sleeve_weights"),
+        sleeve_holdings=_unflatten(_frame("sleeve_holdings")),
     )
 
 
@@ -292,12 +321,34 @@ def delete_run(run_id: str, *, directory: Optional[Path] = None) -> bool:
     return True
 
 
+def unique_labels(
+    records: Sequence[RunRecord], describe: Callable[[RunRecord], str]
+) -> Dict[str, str]:
+    """
+    A label per run id that no other run shares.
+
+    Pickers match a choice to its label, so two runs labelled alike could not
+    be told apart: choosing the second would choose the first. Repeats get a
+    number, counted from the oldest, so saving another run never relabels the
+    ones already there.
+    """
+    seen: Dict[str, int] = {}
+    labels: Dict[str, str] = {}
+    for record in sorted(records, key=lambda r: (r.created_at, r.run_id)):
+        label = describe(record)
+        count = seen.get(label, 0) + 1
+        seen[label] = count
+        labels[record.run_id] = label if count == 1 else f"{label} ({count})"
+    return labels
+
+
 __all__ = [
     "RUNS_DIR",
     "RunError",
     "RunRecord",
     "delete_run",
     "list_runs",
+    "unique_labels",
     "load_record",
     "load_result",
     "load_run",

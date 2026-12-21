@@ -1,26 +1,119 @@
 /* Strategy Forge - Streamlit skin.
-   Palette and layout only; the base dark theme lives in .streamlit/config.toml. */
+
+   Warm, minimal "cyber renaissance": gold on warm black, thin brass lines,
+   square corners, one angular motif (corner brackets). Each main screen
+   carries its own mild accent; the rest of the palette is shared.
+   The base theme (colours Streamlit's own widgets use) lives in
+   .streamlit/config.toml and must agree with the tokens below. */
+
+@import url("https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&display=swap");
 
 :root {
-  --bg: #0f1115;
-  --panel: #171a21;
-  --panel-2: #1f2430;
+  /* Surfaces: warm black, never blue-black. */
+  --bg: #0c0a07;
+  --panel: #15120d;
+  --panel-2: #1d1911;
 
-  --text: #f2f2f2;
-  --muted: #a0a6b3;
-  --border: #2b313d;
+  /* Ink. */
+  --text: #efe5cf;
+  --muted: #a39881;
+  --border: #3a3020;
+  --grid: #2a2418;
+  /* Frames and control borders. Neutral brass here; each screen tints them
+     with its accent (see below). */
+  --frame: var(--border);
 
-  --accent: #d9822b;
-  --accent-soft: rgba(217, 130, 43, 0.16);
+  /* House accent: Sarif gold. Screens override --accent below. */
+  --gold: #e3a33b;
+  --ember: #e2773a;
+  --copper: #c9876b;
+  --brass: #b9a45a;
+  /* Saving has one colour on every screen, apart from the screen accents,
+     so "keep this" is always found at a glance. */
+  --save: #3ca17b;
+  --save-soft: rgba(60, 161, 123, 0.14);
+
+  --accent: var(--gold);
+  --accent-soft: rgba(227, 163, 59, 0.12);
+
+  --display: "Rajdhani", "Segoe UI", sans-serif;
+}
+
+/* ---------------------------------------------------------------
+   Per-screen accents. Each screen drops a hidden marker; the tab
+   panel holding it takes that screen's accent, and everything inside
+   inherits it, nested tabs included.
+   --------------------------------------------------------------- */
+
+[data-testid="stTabPanel"]:has(.screen-inspection) {
+  --accent: var(--gold);
+  --accent-soft: rgba(227, 163, 59, 0.12);
+}
+
+[data-testid="stTabPanel"]:has(.screen-regimes) {
+  --accent: var(--brass);
+  --accent-soft: rgba(185, 164, 90, 0.12);
+}
+
+[data-testid="stTabPanel"]:has(.screen-forge) {
+  --accent: var(--ember);
+  --accent-soft: rgba(226, 119, 58, 0.12);
+}
+
+[data-testid="stTabPanel"]:has(.screen-compare) {
+  --accent: var(--copper);
+  --accent-soft: rgba(201, 135, 107, 0.12);
+}
+
+/* Inside a screen, frames and borders lean towards its accent. */
+[data-testid="stTabPanel"] {
+  --frame: color-mix(in srgb, var(--accent) 42%, var(--bg));
+}
+
+/* The main tabs carry their screen's colour. Only the top level: tabs
+   nested inside a screen (the Forge diagnostics) keep the screen's own. */
+[data-testid="stTab"]:not([data-testid="stTabPanel"] *)[data-key="0"] {
+  --accent: var(--gold);
+}
+
+[data-testid="stTab"]:not([data-testid="stTabPanel"] *)[data-key="1"] {
+  --accent: var(--brass);
+}
+
+[data-testid="stTab"]:not([data-testid="stTabPanel"] *)[data-key="2"] {
+  --accent: var(--ember);
+}
+
+[data-testid="stTab"]:not([data-testid="stTabPanel"] *)[data-key="3"] {
+  --accent: var(--copper);
+}
+
+[data-testid="stTab"]:not([data-testid="stTabPanel"] *):hover p {
+  color: var(--accent);
+}
+
+[data-testid="stElementContainer"]:has(.screen-mark) {
+  display: none;
 }
 
 /* ---------------------------------------------------------------
    App shell
    --------------------------------------------------------------- */
 
+.stApp {
+  background:
+    radial-gradient(circle at 88% -12%, rgba(227, 163, 59, 0.07), transparent 42%),
+    var(--bg);
+}
+
 .block-container {
   max-width: 1480px;
   padding-top: 2.2rem;
+}
+
+[data-testid="stSidebar"] {
+  background: var(--panel);
+  border-right: 1px solid var(--border);
 }
 
 .app-header {
@@ -34,41 +127,69 @@
 }
 
 .app-title {
-  font-size: 28px;
+  font-family: var(--display);
+  font-size: 30px;
   font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--text);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gold);
 }
 
 .app-subtitle {
   color: var(--muted);
   font-size: 13px;
-  margin-top: 4px;
+  margin-top: 2px;
+}
+
+.app-credit {
+  color: var(--muted);
+  font-size: 11px;
+  margin-top: 2px;
+  opacity: 0.75;
 }
 
 .app-badge {
   flex: none;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--gold);
   background: var(--accent-soft);
-  color: var(--accent);
-  padding: 6px 12px;
-  border-radius: 999px;
-  font-size: 12px;
+  color: var(--gold);
+  padding: 6px 14px;
+  font-family: var(--display);
+  font-size: 14px;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.1em;
+  /* The one angular cut, Deus Ex style. */
+  clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%);
 }
 
 /* ---------------------------------------------------------------
-   Panel headings and annotations
+   Headings and annotations
    --------------------------------------------------------------- */
 
-.section-header {
-  font-weight: 800;
-  font-size: 13px;
-  text-transform: uppercase;
+h1, h2, h3,
+[data-testid="stSidebar"] h3 {
+  font-family: var(--display);
   letter-spacing: 0.06em;
+}
+
+.section-header {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 15px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
   color: var(--accent);
   margin: 6px 0 10px;
+  padding-left: 10px;
+  border-left: 2px solid var(--accent);
+}
+
+.section-help {
+  color: var(--muted);
+  font-weight: 400;
+  cursor: help;
+  margin-left: 4px;
+  letter-spacing: 0;
 }
 
 .note {
@@ -78,47 +199,883 @@
   margin: 8px 0 4px;
 }
 
+.note code,
+.stMarkdown code {
+  color: var(--accent);
+  background: var(--panel-2);
+}
+
 /* ---------------------------------------------------------------
-   Tabs
+   Navigation: underlined tabs, boxed pills
    --------------------------------------------------------------- */
 
-.stTabs [data-baseweb="tab-list"] {
+[data-testid="stTabs"] [role="tablist"] {
   gap: 4px;
   border-bottom: 1px solid var(--border);
 }
 
-.stTabs [data-baseweb="tab"] {
+[data-testid="stTab"] {
   padding: 10px 18px;
+}
+
+[data-testid="stTab"] p {
+  font-family: var(--display);
+  font-size: 16px;
   font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--muted);
 }
 
-.stTabs [aria-selected="true"] {
-  color: var(--accent);
+[data-testid="stTab"][aria-selected="true"] {
   background: var(--panel-2);
-  border-radius: 8px 8px 0 0;
+}
+
+[data-testid="stTab"][aria-selected="true"] p {
+  color: var(--accent);
+}
+
+[data-testid="stTab"] .react-aria-SelectionIndicator {
+  background-color: var(--accent);
+}
+
+/* Segmented pills: second-level navigation and single choices. */
+[data-testid="stButtonGroup"] button {
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+/* Same height as text and number inputs, so a row of mixed controls shares
+   one baseline. */
+[data-testid="stButtonGroup"] [role="radiogroup"] button,
+[data-testid="stButtonGroup"] [role="toolbar"] button {
+  min-height: 2.5rem;
+}
+
+/* Streamlit pads the group by a negative margin, so pills overhang their box
+   by a few pixels and sit below a neighbouring input. Flush instead. */
+[data-testid="stButtonGroup"] [role="radiogroup"],
+[data-testid="stButtonGroup"] [role="toolbar"] {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+[data-testid="stButtonGroup"] button[aria-checked="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* Filter pills: square like everything else, wrapping rather than cut off. */
+[data-testid="stButtonGroup"] [role="toolbar"] {
+  flex-wrap: wrap;
+}
+
+[data-testid="stButtonGroup"] button[data-variant="pills"] {
+  border-radius: 0 !important;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+[data-testid="stButtonGroup"] button[data-variant="pills"][data-selected="true"] {
+  color: var(--accent);
+  border-color: var(--accent) !important;
+  background: var(--accent-soft);
+}
+
+/* Second-level navigation: underlined tabs one size below the main ones,
+   sitting on a hairline that runs under the whole bar (window included). */
+[class*="st-key-inspect-bar"],
+[class*="st-key-forge-bar"],
+[class*="st-key-compare-bar"] {
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 10px;
+}
+
+[class*="st-key-subnav-"] [data-testid="stButtonGroup"] [role="radiogroup"] {
+  gap: 2px;
+}
+
+[class*="st-key-subnav-"] [data-testid="stButtonGroup"] button,
+[class*="st-key-subnav-"] [data-testid="stButtonGroup"] button:hover {
+  border: none !important;
+  border-bottom: 2px solid transparent !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  margin: 0 !important;
+  padding: 6px 14px;
+}
+
+[class*="st-key-subnav-"] [data-testid="stButtonGroup"] button p {
+  font-size: 14px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+[class*="st-key-subnav-"] [data-testid="stButtonGroup"] button:hover p {
+  color: var(--accent);
+}
+
+[class*="st-key-subnav-"] [data-testid="stButtonGroup"] button[aria-checked="true"] {
+  border-bottom-color: var(--accent) !important;
+}
+
+[class*="st-key-subnav-"] [data-testid="stButtonGroup"] button[aria-checked="true"] p {
+  color: var(--accent);
+}
+
+/* The buttons on the right of a bar: square, as tall as the pills. */
+[class*="st-key-inspect-bar"] [data-testid="stPopoverButton"],
+[class*="st-key-forge-bar"] [data-testid="stPopoverButton"],
+[class*="st-key-compare-picks"] [data-testid="stPopoverButton"] {
+  min-height: 2.5rem;
+  padding: 0 0.7rem;
 }
 
 /* ---------------------------------------------------------------
-   Charts and tables
+   The Forge's run button (forge._run_button). Its container's key
+   names its state: none and stale ask to be pressed, running works,
+   fresh stands down.
    --------------------------------------------------------------- */
 
-.stPlotlyChart {
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  overflow: hidden;
+[class*="st-key-forge-run-"] button {
+  position: relative;
+  overflow: visible !important;
+  min-height: 2.5rem;
+  min-width: 11.5rem;
+  padding: 0 1.3rem;
+  border-radius: 0 !important;
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  transition: background-color 160ms ease, color 160ms ease,
+    border-color 160ms ease;
+}
+
+[class*="st-key-forge-run-"] button p {
+  font-family: var(--display);
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+}
+
+/* Asking to be pressed: filled, with targeting brackets that breathe. */
+[class*="st-key-forge-run-none"] button,
+[class*="st-key-forge-run-stale"] button {
+  background: var(--accent) !important;
+  border: 1px solid var(--accent) !important;
+  color: var(--bg) !important;
+  animation: forge-run-glow 1.8s ease-in-out infinite;
+}
+
+[class*="st-key-forge-run-none"] button *,
+[class*="st-key-forge-run-stale"] button * {
+  color: var(--bg) !important;
+}
+
+[class*="st-key-forge-run-none"] button:hover,
+[class*="st-key-forge-run-stale"] button:hover {
+  background: var(--text) !important;
+  border-color: var(--text) !important;
+}
+
+[class*="st-key-forge-run-none"] button::before,
+[class*="st-key-forge-run-none"] button::after,
+[class*="st-key-forge-run-stale"] button::before,
+[class*="st-key-forge-run-stale"] button::after {
+  content: "";
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  pointer-events: none;
+  animation: forge-run-brackets 1.8s ease-in-out infinite;
+}
+
+[class*="st-key-forge-run-none"] button::before,
+[class*="st-key-forge-run-stale"] button::before {
+  top: -5px;
+  left: -5px;
+  border-top: 2px solid var(--accent);
+  border-left: 2px solid var(--accent);
+}
+
+[class*="st-key-forge-run-none"] button::after,
+[class*="st-key-forge-run-stale"] button::after {
+  bottom: -5px;
+  right: -5px;
+  border-bottom: 2px solid var(--accent);
+  border-right: 2px solid var(--accent);
+}
+
+@keyframes forge-run-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(226, 119, 58, 0); }
+  50% { box-shadow: 0 0 18px 0 rgba(226, 119, 58, 0.35); }
+}
+
+@keyframes forge-run-brackets {
+  0%, 100% { opacity: 0.35; transform: translate(2px, 2px); }
+  50% { opacity: 1; transform: translate(0, 0); }
+}
+
+/* The bottom-right bracket moves the other way. */
+[class*="st-key-forge-run-none"] button::after,
+[class*="st-key-forge-run-stale"] button::after {
+  animation-name: forge-run-brackets-out;
+}
+
+@keyframes forge-run-brackets-out {
+  0%, 100% { opacity: 0.35; transform: translate(-2px, -2px); }
+  50% { opacity: 1; transform: translate(0, 0); }
+}
+
+/* Working: outlined, hazard stripes sliding through. */
+[class*="st-key-forge-run-running"] button {
+  opacity: 1 !important;
+  cursor: progress !important;
+  color: var(--accent) !important;
+  border: 1px solid var(--accent) !important;
+  background-color: var(--bg) !important;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(226, 119, 58, 0.16) 0 8px,
+    transparent 8px 16px
+  ) !important;
+  background-size: 22.6px 22.6px !important;
+  animation: forge-run-stripes 0.7s linear infinite;
+}
+
+[class*="st-key-forge-run-running"] button * {
+  color: var(--accent) !important;
+}
+
+@keyframes forge-run-stripes {
+  to { background-position: 22.6px 0; }
+}
+
+/* Done: quiet, a check in the accent, nothing to press. */
+[class*="st-key-forge-run-fresh"] button {
+  opacity: 1 !important;
+  cursor: default !important;
+  background: transparent !important;
+  border: 1px solid var(--border) !important;
+  color: var(--muted) !important;
+}
+
+[class*="st-key-forge-run-fresh"] button * {
+  color: var(--muted) !important;
+}
+
+[class*="st-key-forge-run-fresh"] button [data-testid="stIconMaterial"] {
+  color: var(--accent) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [class*="st-key-forge-run-"] button,
+  [class*="st-key-forge-run-"] button::before,
+  [class*="st-key-forge-run-"] button::after {
+    animation: none !important;
+  }
+}
+
+/* Results that no longer match the settings stay readable, but step back
+   until the backtest is run again. */
+[class*="st-key-forge-results"] [data-testid="stElementContainer"] {
+  transition: opacity 220ms ease, filter 220ms ease;
+}
+
+[class*="st-key-forge-results-stale"] [data-testid="stElementContainer"] {
+  opacity: 0.32;
+  filter: saturate(0.2);
+}
+
+/* Chosen items in multiselects: outlined, not filled - quieter in bulk. */
+[data-testid="stMultiSelectTagsContainer"] [data-tag] {
+  background: var(--accent-soft) !important;
+  border: 1px solid var(--accent);
+}
+
+[data-testid="stMultiSelectTagsContainer"] [data-tag] span {
+  color: var(--text) !important;
+}
+
+/* ---------------------------------------------------------------
+   Controls inside a screen follow its accent
+   --------------------------------------------------------------- */
+
+/* Field borders, and the accent when a field has focus. */
+[data-testid="stNumberInputContainer"],
+[data-testid="stTextInputRootElement"],
+[data-testid="stDateInputField"],
+[data-testid="stSelectbox"] [role="group"],
+[data-testid="stMultiSelect"] [role="group"] {
+  border-color: var(--frame) !important;
+}
+
+[data-testid="stNumberInputContainer"]:focus-within,
+[data-testid="stTextInputRootElement"]:focus-within,
+[data-testid="stSelectbox"] [role="group"]:focus-within,
+[data-testid="stMultiSelect"] [role="group"]:focus-within {
+  border-color: var(--accent) !important;
+}
+
+/* Radio: the chosen ring and dot. */
+[data-testid="stRadioOption"][data-selected="true"] > div > div:first-child {
+  background-color: var(--accent) !important;
+  border-color: var(--accent) !important;
+}
+
+/* Toggle: the track when on. */
+[data-testid="stCheckbox"] label[data-selected="true"] > div:first-of-type {
+  background-color: var(--accent) !important;
+}
+
+/* Buttons, popover buttons and pills: framed in the screen's tint. */
+[data-testid^="stBaseButton"],
+[data-testid="stPopoverButton"],
+[data-testid="stButtonGroup"] button {
+  border-color: var(--frame) !important;
+}
+
+[data-testid^="stBaseButton"]:hover,
+[data-testid="stPopoverButton"]:hover,
+[data-testid="stButtonGroup"] button:hover {
+  border-color: var(--accent) !important;
+  color: var(--accent) !important;
+}
+
+[data-testid="stBaseButton-primary"] {
+  background-color: var(--accent) !important;
+  border-color: var(--accent) !important;
+  color: var(--bg) !important;
+}
+
+/* Streamlit colours a focused primary button's label with the accent, which
+   on the accent background makes it vanish after a click. */
+[data-testid="stBaseButton-primary"]:is(:hover, :focus, :focus-visible, :active),
+[data-testid="stBaseButton-primary"] * {
+  color: var(--bg) !important;
+}
+
+[data-testid="stExpander"] details {
+  border-color: var(--frame) !important;
+}
+
+hr {
+  border-color: var(--frame) !important;
+}
+
+/* ---------------------------------------------------------------
+   Panels: thin brass frame with a corner bracket in the accent
+   --------------------------------------------------------------- */
+
+.stPlotlyChart,
+[data-testid="stDataFrame"] {
+  position: relative;
   background: var(--panel);
 }
 
-[data-testid="stDataFrame"] {
-  border: 1px solid var(--border);
-  border-radius: 10px;
+/* The frame is an overlay drawn above the content, not the element's own
+   border: a Plotly canvas or a data grid can paint over a border's right and
+   bottom edges, which left frames open on some sides. */
+.stPlotlyChart::after,
+[data-testid="stDataFrame"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--frame);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.stPlotlyChart::before,
+[data-testid="stDataFrame"]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 12px;
+  height: 12px;
+  border-top: 2px solid var(--accent);
+  border-left: 2px solid var(--accent);
+  pointer-events: none;
+  z-index: 4;
+}
+
+[data-testid="stExpander"] summary {
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+}
+
+/* ---------------------------------------------------------------
+   Figures
+   --------------------------------------------------------------- */
+
+/* KPI cards: every st.metric is a framed card with the corner bracket, so a
+   row of headline numbers reads as its own band between controls and
+   charts. */
+[data-testid="stMetric"] {
+  position: relative;
+  background: var(--panel);
+  border: 1px solid var(--frame);
+  padding: 12px 18px 12px;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+[data-testid="stMetric"]::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: -1px;
+  width: 10px;
+  height: 10px;
+  border-top: 2px solid var(--accent);
+  border-left: 2px solid var(--accent);
+  pointer-events: none;
+}
+
+[class*="st-key-kpis-"] {
+  margin: 6px 0 14px;
+}
+
+[data-testid="stMetricDelta"] {
+  font-size: 12px;
 }
 
 [data-testid="stMetricValue"] {
-  font-size: 20px;
+  font-family: var(--display);
+  font-size: 26px;
+  font-weight: 600;
+  color: var(--text);
 }
 
 [data-testid="stMetricLabel"] {
   color: var(--muted);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* ---------------------------------------------------------------
+   Loading: a triangle spinning fast, a smaller one pulsing inside
+   it, in the screen's accent. Replaces Streamlit's
+   ring spinner and the running figure in the top bar alike.
+   --------------------------------------------------------------- */
+
+@keyframes forge-turn {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes forge-pulse {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 1; }
+}
+
+[data-testid="stSpinnerIcon"],
+[data-testid="stStatusWidgetRunningIcon"] {
+  position: relative;
+  display: inline-block;
+  width: 1.15rem !important;
+  height: 1.15rem !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: none !important;
+  animation: forge-turn 0.6s linear infinite !important;
+}
+
+[data-testid="stSpinnerIcon"]::before,
+[data-testid="stSpinnerIcon"]::after,
+[data-testid="stStatusWidgetRunningIcon"]::before,
+[data-testid="stStatusWidgetRunningIcon"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+
+/* The outline: a hollow triangle whose centroid is the box's centre, so it
+   turns in place. */
+[data-testid="stSpinnerIcon"]::before,
+[data-testid="stStatusWidgetRunningIcon"]::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpolygon points='12,2.8 20,16.6 4,16.6' fill='none' stroke='black' stroke-width='2' stroke-linejoin='miter'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpolygon points='12,2.8 20,16.6 4,16.6' fill='none' stroke='black' stroke-width='2' stroke-linejoin='miter'/%3E%3C/svg%3E");
+}
+
+/* The core: a small solid triangle, pulsing. */
+[data-testid="stSpinnerIcon"]::after,
+[data-testid="stStatusWidgetRunningIcon"]::after {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpolygon points='12,8 15.5,14 8.5,14' fill='black'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpolygon points='12,8 15.5,14 8.5,14' fill='black'/%3E%3C/svg%3E");
+  animation: forge-pulse 0.9s ease-in-out infinite;
+}
+
+[data-testid="stStatusWidgetRunningIcon"] svg {
+  display: none !important;
+}
+
+/* The words beside it: terminal-like, quiet. */
+[data-testid="stSpinner"] [role="status"] p {
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-size: 0.8rem;
+  color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-testid="stSpinnerIcon"],
+  [data-testid="stStatusWidgetRunningIcon"],
+  [data-testid="stSpinnerIcon"]::after,
+  [data-testid="stStatusWidgetRunningIcon"]::after {
+    animation-duration: 6s !important;
+  }
+}
+
+/* ---------------------------------------------------------------
+   No ghosts. While a rerun is drawing, Streamlit leaves the previous
+   screen's elements faded on the page until each is replaced. A quick
+   rerun (an edited number) should not blink, so the old elements only
+   vanish once the rerun has taken a quarter of a second, as switching
+   to another view does. New elements appear at once.
+   --------------------------------------------------------------- */
+
+/* Screens with loading zones (Data Inspection, Strategy Forge) are left
+   out: their controls are never hidden and their content is handled by the
+   zones (see "Loading zones" below). */
+[data-testid="stElementContainer"][data-stale="true"]:not([data-testid="stTabPanel"]:has([class*="st-key-zone1-"]) *) {
+  opacity: 0 !important;
+  pointer-events: none;
+  transition: opacity 120ms ease 250ms !important;
+}
+
+[data-testid="stElementContainer"][data-stale="false"] {
+  transition: none !important;
+}
+
+/* KPI cards in one row share a height, delta or not. */
+[class*="st-key-kpis-"] {
+  align-items: stretch !important;
+}
+
+[class*="st-key-kpis-"] > [data-testid="stElementContainer"] {
+  display: flex;
+  flex: 1 1 0 !important;
+  min-width: 0;
+}
+
+[class*="st-key-kpis-"] [data-testid="stMetric"] {
+  flex: 1;
+}
+
+/* ---------------------------------------------------------------
+   Loading zones (theme.loading_zone). While a rerun redraws a zone,
+   Streamlit marks the elements left from the previous run stale; as
+   long as a zone still holds one at its own level, a backdrop and the
+   triangle cover it, so half-drawn content never shifts in view.
+   Only a redraw that takes longer than 150 ms is covered, so quick
+   changes do not flash; the cover then fades out rather than snapping
+   off. Controls above a zone are never covered.
+   --------------------------------------------------------------- */
+
+[class*="st-key-zone"] {
+  position: relative;
+}
+
+[class*="st-key-zone"]::before,
+[class*="st-key-zone"]::after {
+  content: "";
+  position: absolute;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 160ms ease, visibility 0s linear 160ms;
+}
+
+/* The backdrop. */
+[class*="st-key-zone"]::before {
+  inset: -6px -4px;
+  min-height: 160px;
+  background: var(--bg);
+  z-index: 20;
+}
+
+/* The triangle, near the top so it is in view however tall the zone. */
+[class*="st-key-zone"]::after {
+  top: 56px;
+  left: 50%;
+  width: 1.8rem;
+  height: 1.8rem;
+  margin-left: -0.9rem;
+  background: var(--accent);
+  -webkit-mask-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpolygon points='12,2.8 20,16.6 4,16.6' fill='none' stroke='black' stroke-width='2' stroke-linejoin='miter'/%3E%3Cpolygon points='12,8 15.5,14 8.5,14' fill='black'/%3E%3C/svg%3E");
+  mask-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpolygon points='12,2.8 20,16.6 4,16.6' fill='none' stroke='black' stroke-width='2' stroke-linejoin='miter'/%3E%3Cpolygon points='12,8 15.5,14 8.5,14' fill='black'/%3E%3C/svg%3E");
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  z-index: 21;
+  animation: forge-turn 0.6s linear infinite;
+}
+
+/* Covered while the zone still shows content from the previous run at its
+   own level and has not yet drawn its end marker in this one. A zone holding
+   the control just used (it has focus) is never covered: only the zones
+   below that control are, from the moment the rerun starts. */
+[class*="st-key-zone1-"]:not(:focus-within):has([data-stale="true"]:not([class*="st-key-zfin"] *):not([class*="st-key-zone2-"] *)):not(:has([class*="st-key-zfin1-"] [data-stale="false"]))::before,
+[class*="st-key-zone1-"]:not(:focus-within):has([data-stale="true"]:not([class*="st-key-zfin"] *):not([class*="st-key-zone2-"] *)):not(:has([class*="st-key-zfin1-"] [data-stale="false"]))::after,
+[class*="st-key-zone2-"]:not(:focus-within):has([data-stale="true"]:not([class*="st-key-zfin"] *):not([class*="st-key-zone3-"] *)):not(:has([class*="st-key-zfin2-"] [data-stale="false"]))::before,
+[class*="st-key-zone2-"]:not(:focus-within):has([data-stale="true"]:not([class*="st-key-zfin"] *):not([class*="st-key-zone3-"] *)):not(:has([class*="st-key-zfin2-"] [data-stale="false"]))::after,
+[class*="st-key-zone3-"]:not(:focus-within):has([data-stale="true"]:not([class*="st-key-zfin"] *)):not(:has([class*="st-key-zfin3-"] [data-stale="false"]))::before,
+[class*="st-key-zone3-"]:not(:focus-within):has([data-stale="true"]:not([class*="st-key-zfin"] *)):not(:has([class*="st-key-zfin3-"] [data-stale="false"]))::after {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 90ms ease 150ms, visibility 0s linear 150ms;
+}
+
+/* One cover at a time: inside a covered zone, nested zones draw none. */
+[class*="st-key-zone1-"]:not(:focus-within):has([data-stale="true"]:not([class*="st-key-zfin"] *):not([class*="st-key-zone2-"] *)):not(:has([class*="st-key-zfin1-"] [data-stale="false"])) [class*="st-key-zone"]::before,
+[class*="st-key-zone1-"]:not(:focus-within):has([data-stale="true"]:not([class*="st-key-zfin"] *):not([class*="st-key-zone2-"] *)):not(:has([class*="st-key-zfin1-"] [data-stale="false"])) [class*="st-key-zone"]::after,
+[class*="st-key-zone2-"]:not(:focus-within):has([data-stale="true"]:not([class*="st-key-zfin"] *):not([class*="st-key-zone3-"] *)):not(:has([class*="st-key-zfin2-"] [data-stale="false"])) [class*="st-key-zone"]::before,
+[class*="st-key-zone2-"]:not(:focus-within):has([data-stale="true"]:not([class*="st-key-zfin"] *):not([class*="st-key-zone3-"] *)):not(:has([class*="st-key-zfin2-"] [data-stale="false"])) [class*="st-key-zone"]::after {
+  opacity: 0;
+  visibility: hidden;
+  transition: none;
+}
+
+[class*="st-key-zfin"] {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [class*="st-key-zone"]::after {
+    animation-duration: 6s;
+  }
+}
+
+/* Once a zone has drawn its new content, what is left of the previous run
+   below it is taken out of the layout at once, so nothing shifts when
+   Streamlit removes it at the end of the run. */
+[class*="st-key-zone1-"]:has([class*="st-key-zfin1-"] [data-stale="false"]) [data-testid="stElementContainer"][data-stale="true"],
+[class*="st-key-zone2-"]:has([class*="st-key-zfin2-"] [data-stale="false"]) [data-testid="stElementContainer"][data-stale="true"],
+[class*="st-key-zone3-"]:has([class*="st-key-zfin3-"] [data-stale="false"]) [data-testid="stElementContainer"][data-stale="true"] {
+  display: none !important;
+}
+
+/* A view with nothing to show yet: one framed, quiet invitation. */
+.empty-panel {
+  position: relative;
+  margin-top: 8px;
+  padding: 56px 24px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.9rem;
+  border: 1px dashed var(--border);
+}
+
+.empty-panel::before,
+.empty-panel::after {
+  content: "";
+  position: absolute;
+  width: 10px;
+  height: 10px;
+}
+
+.empty-panel::before {
+  top: -1px;
+  left: -1px;
+  border-top: 2px solid var(--accent);
+  border-left: 2px solid var(--accent);
+}
+
+.empty-panel::after {
+  bottom: -1px;
+  right: -1px;
+  border-bottom: 2px solid var(--accent);
+  border-right: 2px solid var(--accent);
+}
+
+.empty-panel-title {
+  margin-bottom: 6px;
+  font-family: var(--display);
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+.empty-panel strong {
+  color: var(--accent);
+}
+
+/* Record and the run button sit side by side at the right of the bar. */
+[class*="st-key-forge-tools"] > *,
+[class*="st-key-forge-tools"] [class*="st-key-forge-run-"] {
+  flex: 0 0 auto !important;
+  width: auto !important;
+}
+
+/* A Forge run that redraws its results as they were (a change to the build
+   only dims them) shows no loading cover. The run says so in the screen
+   marker it draws first; until that marker is fresh, the run's intent is
+   unknown, so no cover starts either. */
+[data-testid="stTabPanel"]:has(.screen-forge):not(:has([data-stale="false"] .screen-forge:not(.mode-quiet))) [class*="st-key-zone"]::before,
+[data-testid="stTabPanel"]:has(.screen-forge):not(:has([data-stale="false"] .screen-forge:not(.mode-quiet))) [class*="st-key-zone"]::after {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  transition: none !important;
+}
+
+/* Snapshots stands in as a plain button while a backtest runs; same size. */
+[class*="st-key-run_busy"] button {
+  min-height: 2.5rem;
+  padding: 0 0.7rem;
+}
+
+/* A KPI card never grows past its share of the row: a long name in its
+   delta line is cut with an ellipsis, the full name on hover. */
+[class*="st-key-kpis-"] [data-testid="stMetric"] {
+  min-width: 0;
+  overflow: hidden;
+}
+
+[class*="st-key-kpis-"] [data-testid="stMetricDelta"] {
+  max-width: 100%;
+}
+
+[class*="st-key-kpis-"] [data-testid="stMetricDelta"] > div,
+[class*="st-key-kpis-"] [data-testid="stMetricDelta"] p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------
+   Regimes: the colour key under a chart, and the robustness checks.
+   --------------------------------------------------------------- */
+
+.regime-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 1.1rem;
+  margin: -0.4rem 0 0.6rem 0.2rem;
+  font-size: 0.82rem;
+  color: var(--muted, #a39881);
+}
+
+.regime-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--text, #efe5cf);
+}
+
+.regime-chip i {
+  display: inline-block;
+  width: 0.8rem;
+  height: 0.8rem;
+  opacity: 0.75;
+}
+
+.regime-legend-note {
+  margin-left: auto;
+}
+
+.regime-checks {
+  border: 1px solid var(--frame);
+  margin-bottom: 1rem;
+}
+
+.regime-check {
+  display: grid;
+  grid-template-columns: 1.6rem 12rem 14rem 1fr;
+  gap: 0.8rem;
+  align-items: baseline;
+  padding: 0.55rem 0.8rem;
+  border-bottom: 1px solid var(--grid);
+  font-size: 0.9rem;
+}
+
+.regime-check:last-child {
+  border-bottom: none;
+}
+
+.regime-check-mark {
+  font-weight: 700;
+  text-align: center;
+}
+
+.regime-check-ok .regime-check-mark { color: #3ca17b; }
+.regime-check-warn .regime-check-mark { color: var(--gold); }
+.regime-check-bad .regime-check-mark { color: #c9593d; }
+
+.regime-check-name {
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.regime-check-value {
+  color: var(--text, #efe5cf);
+}
+
+.regime-check-text {
+  color: var(--muted, #a39881);
+}
+
+/* ---------------------------------------------------------------
+   Save: the buttons that keep work (Save strategy, Save results,
+   Save detector) and the button inside each that does the saving.
+   One colour on every screen, set apart from the screen accents.
+   --------------------------------------------------------------- */
+
+[class*="st-key-save-pop-"] [data-testid="stPopoverButton"] {
+  border-color: var(--save) !important;
+  background: var(--save-soft) !important;
+}
+
+[class*="st-key-save-pop-"] [data-testid="stPopoverButton"],
+[class*="st-key-save-pop-"] [data-testid="stPopoverButton"] * {
+  color: var(--save) !important;
+}
+
+[class*="st-key-save-pop-"] [data-testid="stPopoverButton"]:hover {
+  background: rgba(60, 161, 123, 0.26) !important;
+}
+
+.st-key-lib_save [data-testid="stBaseButton-primary"],
+.st-key-run_save [data-testid="stBaseButton-primary"],
+.st-key-rg_save [data-testid="stBaseButton-primary"] {
+  background-color: var(--save) !important;
+  border-color: var(--save) !important;
+}
+
+/* The Regimes tab's build rows sit on the Forge grid; the regime count
+   fills its column like the fields beside it. */
+[class*="st-key-regimes-build"] [data-testid="stButtonGroup"] [role="radiogroup"] {
+  width: 100%;
+}
+
+[class*="st-key-regimes-build"] [data-testid="stButtonGroup"] button {
+  flex: 1 1 0;
+  min-height: 2.5rem;
+}
+
+[class*="st-key-regimes-bar"] {
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 10px;
 }

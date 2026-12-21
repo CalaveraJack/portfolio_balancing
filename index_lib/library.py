@@ -115,7 +115,7 @@ def to_dict(saved: SavedStrategy) -> Dict[str, object]:
         "app_version": saved.app_version,
         "created_at": saved.created_at,
         "updated_at": saved.updated_at,
-        "config": {f: getattr(saved.config, f) for f in CONFIG_FIELDS},
+        "config": saved.config.saved_fields(),
         "overlay": {f: getattr(saved.overlay, f) for f in OVERLAY_FIELDS},
         "stocks": None,
     }
@@ -158,7 +158,10 @@ def from_dict(payload: Dict[str, object]) -> SavedStrategy:
     # one when the strategy is actually run.
     return SavedStrategy(
         name=str(payload.get("name", "")),
-        config=StrategyConfig(start=None, end=None, **config_fields),
+        config=StrategyConfig.from_saved(
+            {**config_fields, "start": None, "end": None},
+            stocks.constituents if stocks is not None else (),
+        ),
         overlay=OverlayConfig(**overlay_fields),
         stocks=stocks,
         description=str(payload.get("description", "")),
