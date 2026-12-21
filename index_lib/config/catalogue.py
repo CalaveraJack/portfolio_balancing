@@ -258,6 +258,19 @@ ETFS: Dict[str, Tuple[str, str]] = {
 
 #: Yahoo index symbol -> name. Not holdable: prices of an index, or a level
 #: such as a yield or an implied volatility.
+#: Indices that are levels, not prices: yields and implied volatility. Their
+#: day-to-day changes are not returns, and a jump that reverses can be real.
+LEVEL_INDICES = frozenset({"^VIX", "^MOVE", "^TNX", "^TYX", "^IRX"})
+
+#: Indices quoted in another currency than USD; the rest are in USD.
+INDEX_CURRENCIES: Dict[str, str] = {
+    "^GDAXI": "EUR",
+    "^STOXX50E": "EUR",
+    "^FTSE": "GBP",
+    "^N225": "JPY",
+    "^HSI": "HKD",
+}
+
 INDICES: Dict[str, str] = {
     "^GSPC": "S&P 500 index",
     "^NDX": "Nasdaq-100 index",

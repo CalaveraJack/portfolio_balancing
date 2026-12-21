@@ -96,6 +96,13 @@ OVERLAY_FIELDS = (
 )
 
 
+#: An optimizer solves one problem at every rebalance, and the cost grows
+#: steeply with the names (max Sharpe: about 1 s per rebalance at 100 names,
+#: 3 s at 150, 6 s at 200, measured 2026-12-21). Above this many, optimizers
+#: are not offered, so a run cannot take hours.
+MAX_OPTIMIZER_NAMES = 150
+
+
 def unavailable_methods(
     names: Sequence[str],
     has_caps: Callable[[str], bool],
@@ -110,6 +117,11 @@ def unavailable_methods(
     if not names or not all(has_duration(t) for t in names):
         for method in BOND_METHODS:
             out[method] = "needs every name to be a bond with a known duration"
+    if len(names) > MAX_OPTIMIZER_NAMES:
+        for method in sorted(OPTIMIZER_METHODS):
+            out[method] = (
+                f"takes at most {MAX_OPTIMIZER_NAMES} names (this sleeve has {len(names)})"
+            )
     return out
 
 

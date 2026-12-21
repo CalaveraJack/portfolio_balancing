@@ -67,14 +67,20 @@ def _overlay(enabled=False):
 
 
 def test_a_wider_short_spread_costs_more(market):
+    # Minimum variance: the weights ignore the spread, so both runs hold the
+    # same book and differ only in what the shorts cost. (Max Sharpe counts
+    # the cost in its objective and would hold a different book.)
     data, rates, selection = market
 
     cheap = run_backtest(
-        data, rates, _config(form="long_short", short_spread=0.0), selection, _overlay()
+        data, rates, _config(form="long_short", short_spread=0.0, method="min_var"),
+        selection, _overlay(),
     )
     dear = run_backtest(
-        data, rates, _config(form="long_short", short_spread=3.0), selection, _overlay()
+        data, rates, _config(form="long_short", short_spread=3.0, method="min_var"),
+        selection, _overlay(),
     )
+    assert (cheap.daily_weights < 0).any().any(), "the book must hold shorts to test their cost"
 
     assert dear.index_level.iloc[-1] < cheap.index_level.iloc[-1]
 

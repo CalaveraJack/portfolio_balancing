@@ -350,6 +350,10 @@ Only those that fit every name it holds. Cap Weight needs a market cap for each
 name (synthetic bonds have none); Price Weight only means something for single
 stocks; the bond rules need every name to be a synthetic bond. Equal, Inverse
 Volatility and the optimizers work for any mix, so a sleeve may span classes.
+The optimizers take at most 150 names per sleeve: they solve one problem at
+every rebalance, and the cost grows steeply with the names (max Sharpe: about
+1 s per rebalance at 100 names, 3 s at 150, 6 s at 200). When a backtest would
+take more than a minute, the Forge says how long before you run it.
 
 Optimizers run **long-only or long/short**. Long/short exposes net exposure,
 maximum gross exposure and a short borrow spread. Shorting is financed at the
@@ -369,7 +373,9 @@ Covariance estimators: **sample**, **EWMA**, **Ledoit-Wolf**, **OAS**.
 | Portfolio | what the sleeves share | base currency, rebalance, start, end; ⚙ drift band, hedge cost, volatility target |
 | Sleeve | a semi-portfolio | one line: name, budget, method, **Names** (filter and tick), ⚙ its own settings, delete |
 
-The Forge opens with one sleeve, which is a plain strategy. **Add sleeve** adds
+The Forge opens with one sleeve, which is a plain strategy: the first six names
+of a single-class set, or for a set spanning classes all its names up to 30 and
+otherwise the first three of each class. **Add sleeve** adds
 an empty one; **By class** splits a sleeve into one per asset class of its names.
 Each sleeve is backtested on its own names and settings; the book holds the
 sleeves at their budgets and puts them back on every rebalance, or whenever one
@@ -404,7 +410,9 @@ Strategies saved by v0.4 drafts with class budgets open as one sleeve per class.
 ### Currency and hedging
 
 Results, cash and funding are in the base currency (USD: SOFR, EUR: €STR).
-Foreign holdings are converted at ECB reference rates.
+Foreign holdings are converted at ECB reference rates. ETFs are US listings, in
+USD; synthetic euro bonds are in EUR; indices carry their own currency (DAX and
+Euro Stoxx EUR, FTSE GBP, Nikkei JPY, Hang Seng HKD).
 
 | Where | What |
 |---|---|
@@ -780,6 +788,16 @@ $$
 | FRED, ECB, Eurostat, Bundesbank | Macro indicators | `data/macro_series.parquet` |
 | FRED, ECB, Bundesbank | Inspectable curves, SOFR, €STR | `data/curves_series.parquet` |
 
+### Price quality
+
+Before any view or backtest, each price series is screened: too few prices or
+too little coverage of the window and it is left out (thresholds in Settings).
+One-day bad ticks are removed: a move of more than 20% that the next day undoes
+by at least 80% (Yahoo serves a few, e.g. CPER in 2014–15, BTAL in 2015). A jump
+that lasts, such as a split or an unadjusted spin-off, is left alone. Under
+Settings → Data status, *Price eligibility details* lists, per name, valid
+prices, coverage, bad ticks removed and whether it passed.
+
 ### Macro indicators
 
 Every indicator is one row of `index_lib/config/macro_catalogue.csv`: id, name,
@@ -796,8 +814,10 @@ It reports observations, first and last period, and flags keys that have stopped
 updating. Euro area aggregates change: since Bulgaria joined in 2026, EA20
 series have stopped and EA21 carries on.
 
-Each refresh fetches an indicator's whole history and replaces the cached copy,
-since macro data is revised. Observations are dated at the start of their
+Each refresh fetches an indicator's whole history; where it has a date the
+cache has too, the new value wins, since macro data is revised. Older dates the
+source no longer serves are kept (FRED now serves the ICE BofA credit spreads
+for three years only). Observations are dated at the start of their
 period. A series that fails to refresh keeps its cached values and is flagged
 (an error in `refresh` mode, a warning in `auto` mode); it never stops the rest
 of the app.
@@ -903,7 +923,7 @@ index_lib/ui/theme.py       page chrome, stylesheet, Plotly template
 
 ## Tests
 
-260 tests, none of which need network access — they run against the local
+275 tests, none of which need network access — they run against the local
 cache, and the macro loader is tested against a stub.
 
 ```bash
@@ -943,7 +963,24 @@ uv run streamlit run app.py
 
 ## 📜 Version log
 
-### 2026-12-19 — v0.4 (in progress)
+### 2026-12-20 — v0.4 released
+
+Multi-asset research platform: asset classes and sleeves, synthetic government
+bonds back to 1990, FX and hedging, the macro layer, regime detection and
+performance by regime. Release fixes: a macro refresh now keeps older history
+the source no longer serves (FRED's credit spreads), indices carry their own
+currency (DAX and Euro Stoxx in EUR, FTSE in GBP, Nikkei in JPY, Hang Seng in
+HKD, now an ECB currency), the price screen removes one-day bad ticks and
+reports them, the S&P 500 list loads without lxml, BNDX counts as international
+government bonds in the exposure groups. Nothing hangs on a large set: optimizers
+take at most 150 names with a time estimate before long runs, a multi-class set
+opens with a few names per class, market caps are fetched in parallel and funds
+without them are not asked again for 30 days, and the price screen, universe
+overview and regime bands are cached or drawn at once (a rerun on the 500-name
+default set went from 11 s to 1.5 s). Prices refreshed from 1990 for every set and
+the S&P 500.
+
+### 2026-12-19 — v0.4 (development)
 
 **Regime detection**: a Regimes tab to build, inspect and save detectors (named
 market, macro, VIX, MOVE, factor tilts; 2–4 regimes; hindsight and real-time
@@ -953,7 +990,7 @@ detector does not cover a chart. Every ETF and index named, an *Alternatives*
 class. Interface rework of every tab (run on demand, saved results, Compare
 leaders), save buttons in one colour, a seeded test portfolio.
 
-### 2026-10-17 — v0.4 (in progress)
+### 2026-10-17 — v0.4 (development)
 
 Data Inspection tab with Rates & Funding (3D curve surface and heatmap, PCA and
 model-free curve factors, steepener/flattener classification), Universe (asset
@@ -1012,8 +1049,7 @@ stored, how one execution is compared with another — before adding more on top
 v0.4 makes it multi-asset: eight asset classes, synthetic government bonds with
 history back to 1990, FX and hedging, portfolios of sleeves with bond rules and
 a cash sleeve, the macro layer, and regime detection built on it. Next:
-indicator-vs-return analysis by regime, market weights for asset classes,
-Black-Litterman with regime-aware views, and Monte Carlo that moves between
-regimes. Regime detection itself gets more models (Markov switching first) and
-a home of its own on each tab instead of the sidebar. After that, v0.5: fundamentals, factor strategies, trend following and
+Monte Carlo that moves between regimes, and more regime models (Markov
+switching first), with a home of their own on each tab instead of the sidebar.
+After that: fundamentals, factor strategies, trend following and
 attribution.

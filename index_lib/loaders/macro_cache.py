@@ -251,6 +251,21 @@ def _write_meta(data_dir: Path, name: str, meta: dict) -> None:
     )
 
 
+def _merge(fetched: pd.Series, cached: Optional[pd.Series]) -> pd.Series:
+    """
+    The fresh download, plus any older dates only the cache still holds.
+
+    Sources shorten their history: FRED now serves the ICE BofA credit spreads
+    for the last three years only. Replacing the cache would drop decades the
+    regime detector reads. Where both have a date, the download wins, so
+    revisions still come through.
+    """
+    if cached is None or cached.empty:
+        return fetched
+    merged = fetched.combine_first(cached)
+    return merged[~merged.index.duplicated(keep="first")].sort_index().rename(fetched.name)
+
+
 @dataclass(frozen=True)
 class SeriesSpec:
     """One series to keep cached: its id, where it comes from, how often."""
@@ -313,7 +328,7 @@ def load_series_cached(
 
     for spec, fetched, error in outcomes:
         if fetched is not None:
-            fetched = fetched.rename(spec.id)
+            fetched = _merge(fetched.rename(spec.id), cached.get(spec.id))
             series[spec.id] = fetched
             cached[spec.id] = fetched
             fetched_at[spec.id] = now

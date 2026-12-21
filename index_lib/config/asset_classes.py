@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Tuple
 
-from index_lib.config.catalogue import ETFS, INDICES
+from index_lib.config.catalogue import ETFS, INDEX_CURRENCIES, INDICES
 from index_lib.config.curves import SYNTHETIC_BONDS
 
 #: Class key -> label, in the order the controls list them. Keys are saved in
@@ -33,8 +33,8 @@ DEFAULT_ASSET_CLASS = "equity"
 class Instrument:
     asset_class: str
     description: str
-    #: The currency it is priced in. Every Yahoo ticker in the shipped sets is
-    #: a US listing; synthetic euro bonds are in EUR.
+    #: The currency it is priced in. Every ETF in the shipped sets is a US
+    #: listing; synthetic euro bonds are in EUR; indices see INDEX_CURRENCIES.
     currency: str = "USD"
 
 
@@ -86,7 +86,9 @@ def asset_class_of(ticker: str) -> str:
 
 def currency_of(ticker: str) -> str:
     instrument = INSTRUMENTS.get(ticker)
-    return instrument.currency if instrument else "USD"
+    if instrument is not None:
+        return instrument.currency
+    return INDEX_CURRENCIES.get(ticker, "USD")
 
 
 def asset_class_label(key: str) -> str:

@@ -15,8 +15,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 import csv
-import io
 import urllib.request
+from html.parser import HTMLParser
 
 
 def _unique(*groups: Sequence[str]) -> Tuple[str, ...]:
@@ -81,6 +81,55 @@ SP500_SOURCE_URL = "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies"
 SP500_CACHE_PATH = Path(__file__).with_name("sp500_constituents.csv")
 
 
+class _SymbolColumn(HTMLParser):
+    """The first column of the first table headed "Symbol". Python's own HTML
+    parser: pandas.read_html would need lxml, which is not a dependency."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.symbols: List[str] = []
+        self._open = 0  # tables open around the current position
+        self._wanted: Optional[int] = None  # nesting level of the table read
+        self._done = False
+        self._cell = 0  # position of the cell in its row
+        self._text: Optional[str] = None  # text of the cell being read
+        self._header = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "table":
+            self._open += 1
+        elif tag == "tr":
+            self._cell = 0
+        elif tag in ("td", "th"):
+            self._text, self._header = "", tag == "th"
+
+    def handle_data(self, data):
+        if self._text is not None:
+            self._text += data
+
+    def handle_endtag(self, tag):
+        if self._done:
+            return
+        if tag in ("td", "th") and self._text is not None:
+            text, self._text = self._text.strip(), None
+            if self._cell == 0:
+                if self._header and self._wanted is None and text == "Symbol":
+                    self._wanted = self._open
+                elif not self._header and self._wanted == self._open and text:
+                    self.symbols.append(text)
+            self._cell += 1
+        elif tag == "table":
+            if self._wanted == self._open:
+                self._done = True
+            self._open -= 1
+
+
+def parse_sp500_table(html: str) -> Tuple[str, ...]:
+    parser = _SymbolColumn()
+    parser.feed(html)
+    return tuple(dict.fromkeys(s.replace(".", "-") for s in parser.symbols))
+
+
 def load_sp500_constituents(*, refresh: bool = False, cache_path: Optional[Path] = None) -> Tuple[str, ...]:
     """Fetch current S&P 500 symbols; fall back to an existing local cache.
 
@@ -94,13 +143,10 @@ def load_sp500_constituents(*, refresh: bool = False, cache_path: Optional[Path]
         if len(symbols) >= 450:
             return tuple(dict.fromkeys(symbols))
     try:
-        import pandas as pd
         request = urllib.request.Request(SP500_SOURCE_URL, headers={"User-Agent": "Mozilla/5.0 (compatible; StrategyForge/1.0)"})
         with urllib.request.urlopen(request, timeout=20) as response:
             html = response.read().decode("utf-8")
-        tables = pd.read_html(io.StringIO(html))
-        table = next(t for t in tables if "Symbol" in t.columns and len(t) >= 450)
-        symbols = tuple(dict.fromkeys(str(s).strip().replace(".", "-") for s in table["Symbol"] if pd.notna(s)))
+        symbols = parse_sp500_table(html)
         if not 450 <= len(symbols) <= 550:
             raise ValueError(f"Unexpected S&P 500 constituent count: {len(symbols)}")
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -142,8 +188,9 @@ EXPOSURE_GROUPS: Dict[str, Tuple[str, ...]] = {
     "Developed ex-US equity": ("VEA", "EFA", "IEFA"),
     "Emerging equity": ("VWO", "EEM", "IEMG"),
     "US Treasury / cash": ("SGOV", "BIL", "SHY", "IEF", "TLT"),
+    "International government bonds": ("BNDX", "BWX", "IGOV"),
     "Inflation-linked bonds": ("TIP", "VTIP"),
-    "Investment-grade credit": ("LQD", "BNDX"),
+    "Investment-grade credit": ("LQD", "VCIT"),
     "High-yield credit": ("HYG", "JNK"),
     "Emerging debt": ("EMB", "EMLC"),
     "Precious metals": ("GLD", "IAU", "SLV"),

@@ -264,6 +264,8 @@ def capture() -> None:
         tab("Data Inspection")
         pill("Summary & Data")
         pill("Overview")
+        # The reruns above can draw the panel closed again, so open it once more.
+        _panel(page, "Settings", open=True)
         _shot(page, "settings.png")
         _panel(page, "Settings", open=False)  # the sidebar stays quiet
         _shot(page, "universe.png")

@@ -39,7 +39,23 @@ def _write_universe_manifest(
         nn = close.notna().mean().sort_values(ascending=False)
         coverage = {k: float(v) for k, v in nn.items()}
 
+    failed = [
+        t for t in tickers_requested
+        if t not in close.columns or close[t].dropna().empty
+    ]
+    if not failed:
+        status = "ok"
+    elif len(failed) < len(tickers_requested):
+        status = "partial"
+    else:
+        status = "failed"
+
     payload = {
+        # A log of the last refresh request, not a description of the cache:
+        # the cache keeps every ticker ever downloaded (see yahoo_meta.json).
+        "written_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "status": status,
+        "tickers_without_prices": failed,
         "request": {
             "tickers_requested": tickers_requested,
             "start": start,

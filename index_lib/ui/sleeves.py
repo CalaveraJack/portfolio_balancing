@@ -31,6 +31,7 @@ from index_lib.config.fx import BASE_CURRENCIES
 from index_lib.datasets import UniverseData
 from index_lib.strategy import (
     COV_ESTIMATORS,
+    MAX_OPTIMIZER_NAMES,
     METHODS,
     OPTIMIZER_FORMS,
     REBALANCE_FREQUENCIES,
@@ -40,6 +41,7 @@ from index_lib.strategy import (
     UniverseSelection,
     is_optimizer_method,
     method_label,
+    method_name,
     method_uses_lookback,
     unavailable_methods,
 )
@@ -58,14 +60,31 @@ PORTFOLIO = (1, 1, 1, 1, 2)
 # ---------------------------------------------------------------------------
 
 
+#: A set spanning several asset classes opens with all its names up to this
+#: many; a larger one with the first few of each class, so every class is
+#: there without a 500-name sleeve that makes every click slow.
+DEFAULT_ALL_NAMES_UP_TO = 30
+DEFAULT_PER_CLASS = 3
+
+
 def _default_names(available: Sequence[str], universe_key: str) -> List[str]:
     """
-    The first few names in the set's own order; all of them for a set spanning
-    several asset classes, since the first few would cover only one or two.
+    The first few names in the set's own order; for a set spanning several
+    asset classes, a few of each class, since the first few would cover only
+    one or two.
     """
     ordered = [t for t in universe_tickers(universe_key) if t in available]
     if len(classes_present(ordered)) > 1:
-        return ordered or list(available)
+        if len(ordered) <= DEFAULT_ALL_NAMES_UP_TO:
+            return ordered
+        picked: List[str] = []
+        per_class: Dict[str, int] = {}
+        for ticker in ordered:
+            klass = asset_class_of(ticker)
+            if per_class.get(klass, 0) < DEFAULT_PER_CLASS:
+                picked.append(ticker)
+                per_class[klass] = per_class.get(klass, 0) + 1
+        return picked
     return (ordered or list(available))[:DEFAULT_CONSTITUENT_COUNT]
 
 
@@ -574,6 +593,15 @@ def _sleeve_row(
     )
     options = [m for m in METHODS if m not in excluded]
     if sleeve["method"] not in options:
+        if len(sleeve["names"]) > MAX_OPTIMIZER_NAMES and is_optimizer_method(
+            sleeve["method"]
+        ):
+            st.toast(
+                f"{method_name(sleeve['method'])} takes at most "
+                f"{MAX_OPTIMIZER_NAMES} names; {sleeve['name']} now uses "
+                f"{method_name(options[0])}.",
+                icon=":material/speed:",
+            )
         sleeve["method"] = options[0]
         st.session_state.pop(_key(sleeve, "method"), None)
     reasons = "; ".join(

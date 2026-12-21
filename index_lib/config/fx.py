@@ -11,7 +11,8 @@ from __future__ import annotations
 from typing import Dict, Tuple
 
 #: Currencies the app can convert between, in menu order.
-CURRENCIES: Tuple[str, ...] = ("USD", "EUR", "GBP", "CHF", "JPY")
+#: HKD is there for the Hang Seng index.
+CURRENCIES: Tuple[str, ...] = ("USD", "EUR", "GBP", "CHF", "JPY", "HKD")
 
 #: Base currencies a strategy can be measured in.
 BASE_CURRENCIES: Tuple[str, ...] = ("USD", "EUR")

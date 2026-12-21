@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from index_lib.config import UNIVERSES
+from index_lib.config import UNIVERSES, universe_tickers
 
 APP = str(Path(__file__).resolve().parents[1] / "app.py")
 
@@ -51,7 +51,8 @@ def test_switching_universe_keeps_a_valid_selection(app: AppTest):
 
         picked = [n for s in app.session_state["forge_sleeves"] for n in s["names"]]
         assert picked, f"{key} opened with no constituents selected"
-        assert set(picked) <= set(UNIVERSES[key].tickers), (
+        # universe_tickers, not .tickers: the S&P 500 list loads on demand.
+        assert set(picked) <= set(universe_tickers(key)), (
             f"{key} kept names from another stock set: {picked}"
         )
 

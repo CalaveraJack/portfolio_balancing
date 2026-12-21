@@ -197,15 +197,30 @@ def add_bands(
             return fig
         start, end = start or min(xs), end or max(xs)
     palette = colors(k)
-    for band in regime_overlay.bands(labels, start, end):
-        fig.add_vrect(
-            x0=band.x0,
-            x1=band.x1,
-            fillcolor=palette[band.regime],
-            opacity=opacity,
-            layer="below",
-            line_width=0,
-        )
+    spans = list(regime_overlay.bands(labels, start, end))
+    if not spans:
+        return fig
+    # add_vrect works out the subplots on every call, which on a few hundred
+    # bands costs seconds. Let it draw the first band, then copy that shape
+    # (one per subplot) for the rest and set them all at once.
+    before = len(fig.layout.shapes)
+    first = spans[0]
+    fig.add_vrect(
+        x0=first.x0,
+        x1=first.x1,
+        fillcolor=palette[first.regime],
+        opacity=opacity,
+        layer="below",
+        line_width=0,
+    )
+    template = [shape.to_plotly_json() for shape in fig.layout.shapes[before:]]
+    copies = [
+        {**shape, "x0": band.x0, "x1": band.x1, "fillcolor": palette[band.regime]}
+        for band in spans[1:]
+        for shape in template
+    ]
+    if copies:
+        fig.layout.shapes = tuple(fig.layout.shapes) + tuple(copies)
     return fig
 
 

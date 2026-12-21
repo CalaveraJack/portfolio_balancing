@@ -44,3 +44,16 @@ def test_every_key_is_stable_and_unshown():
         assert key == universe.key
         assert key.islower()
         assert " " not in key
+
+
+def test_sp500_symbols_are_read_without_lxml():
+    from index_lib.config.universes import parse_sp500_table
+
+    html = (
+        "<table><tr><th>Date</th></tr><tr><td>2020</td></tr></table>"
+        "<table><tr><th>Symbol</th><th>Security</th></tr>"
+        "<tr><td><a href='#'>MMM</a></td><td>3M</td></tr>"
+        "<tr><td>BRK.B</td><td>Berkshire</td></tr></table>"
+        "<table><tr><th>Symbol</th></tr><tr><td>OLD</td></tr></table>"
+    )
+    assert parse_sp500_table(html) == ("MMM", "BRK-B")

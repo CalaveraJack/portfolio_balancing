@@ -440,6 +440,21 @@ RUN_BUTTON = {
 }
 
 
+def _runtime_note(data, cfg, selection) -> None:
+    """Say so before a run that will take more than a minute: optimizers
+    solve once per rebalance, and many names or a long history add up."""
+    seconds = runner.estimated_seconds(data, cfg, selection)
+    if seconds < 60:
+        return
+    minutes = seconds / 60.0
+    took = "about a minute" if minutes < 1.5 else f"about {minutes:.0f} minutes"
+    st.caption(
+        f":material/schedule: This backtest will take {took}: the optimizers "
+        "solve once per rebalance. Fewer names, a later start or a less "
+        "frequent rebalance is faster."
+    )
+
+
 def _run_button(slot, state: str) -> None:
     """
     The one button that runs the backtest. It asks to be pressed while the
@@ -1161,6 +1176,8 @@ def _render(
         state = "fresh" if ran["inputs"] == inputs else "stale"
 
     result, opened = _resolve_open_run(ran["result"] if ran else None, data.vintage)
+    if not running and state != "fresh":
+        _runtime_note(data, cfg, selection)
     view, record_slot, run_slot = _results_bar()
     _handle_run_actions(ran, data_mode, data.vintage)
 

@@ -177,6 +177,22 @@ def test_refreshed_series_reach_the_cache(tmp_path, monkeypatch):
     assert data.status["a"].fetched_at
 
 
+def test_a_shorter_download_keeps_the_older_history(tmp_path, monkeypatch):
+    # The first download reaches back to 2020; the source later serves only
+    # the last months, with one of them revised.
+    monkeypatch.setattr(macro_cache, "fetch_series", lambda *_: _monthly([1, 2, 3, 4]))
+    load_macro_cached([_indicator("a")], data_dir=str(tmp_path), cache_mode="refresh")
+
+    shorter = _monthly([30, 40, 50], start="2020-03-01")
+    monkeypatch.setattr(macro_cache, "fetch_series", lambda *_: shorter)
+    load_macro_cached([_indicator("a")], data_dir=str(tmp_path), cache_mode="refresh")
+
+    data = load_macro_cached(
+        [_indicator("a")], data_dir=str(tmp_path), cache_mode="cache"
+    )
+    assert list(data.get("a").values) == [1.0, 2.0, 30.0, 40.0, 50.0]
+
+
 # ---------------------------------------------------------------------------
 # Views
 # ---------------------------------------------------------------------------

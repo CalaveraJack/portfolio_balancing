@@ -127,3 +127,20 @@ def test_a_sleeve_override_beats_the_book_ratio():
 
     assert book.for_sleeve(bonds).hedge_for("EUR") == pytest.approx(1.0)
     assert book.for_sleeve(stocks).hedge_for("EUR") == pytest.approx(0.5)
+
+
+def test_indices_carry_their_own_currency():
+    from index_lib.config import currency_of
+    from index_lib.config.fx import SPOT_PER_EUR
+
+    assert currency_of("^GDAXI") == "EUR"
+    assert currency_of("^STOXX50E") == "EUR"
+    assert currency_of("^FTSE") == "GBP"
+    assert currency_of("^N225") == "JPY"
+    assert currency_of("^HSI") == "HKD"
+    assert currency_of("^GSPC") == "USD"
+    assert currency_of("SPY") == "USD"
+    assert currency_of("DE10Y") == "EUR"
+    # Every index currency can be converted.
+    for ccy in ("GBP", "JPY", "HKD"):
+        assert ccy in SPOT_PER_EUR

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Optional, Tuple
 
+import pandas as pd
 import streamlit as st
 
 from index_lib import runner
@@ -137,3 +138,21 @@ def detect_regimes(_prices: UniverseData, _macro: MacroData, spec, token: str):
     from index_lib.regimes import detect
 
     return detect(spec, _prices.close, _macro)
+
+
+# The price screen and the universe overview run on every rerun otherwise:
+# on a 500-name set they cost seconds per click.
+@st.cache_data(show_spinner=False, max_entries=8)
+def screened(_data: UniverseData, policy_fields: tuple, token: str):
+    """The quality screen of these prices under this policy (see quality.screen)."""
+    from index_lib.quality import QualityPolicy, screen
+
+    return screen(_data, QualityPolicy(*policy_fields))
+
+
+@st.cache_data(show_spinner=False, max_entries=8)
+def universe_overview(close: pd.DataFrame) -> pd.DataFrame:
+    """tables.universe_overview_frame, kept until the prices change."""
+    from index_lib.ui import tables
+
+    return tables.universe_overview_frame(close)

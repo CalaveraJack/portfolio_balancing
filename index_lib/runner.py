@@ -37,10 +37,13 @@ from index_lib.simulation.strategy_return_bootstrap import (
     run_strategy_return_bootstrap_mc,
 )
 from index_lib.strategy import (
+    MAX_OPTIMIZER_NAMES,
     MonteCarloConfig,
     OverlayConfig,
     StrategyConfig,
     UniverseSelection,
+    is_optimizer_method,
+    method_name,
 )
 
 DAY_COUNT = 252
@@ -159,8 +162,51 @@ def _funding(rates, fx, cfg, index, spread_pct):
     )
 
 
+#: Seconds per rebalance at 100 names, measured 2026-12-21 on a laptop; the
+#: cost grows about as (names / 100) ** 2.5.
+SOLVE_SECONDS_AT_100 = {
+    "min_var": 0.35,
+    "max_sharpe": 1.1,
+    "risk_parity": 1.1,
+    "max_diversification": 1.1,
+}
+SOLVE_GROWTH = 2.5
+
+
+def estimated_seconds(
+    data: UniverseData, cfg: StrategyConfig, selection: UniverseSelection
+) -> float:
+    """
+    Roughly how long the optimizers in this book take: rebalances times the
+    cost of one solve. Passive rules are fast enough to count as nothing.
+    """
+    if cfg.sleeves:
+        pools = [
+            (cfg.for_sleeve(s), [t for t in s.constituents if t in data.close.columns])
+            for s in cfg.sleeves
+            if s.budget > 0 and not s.cash
+        ]
+    else:
+        pools = [(cfg, [t for t in selection.constituents if t in data.close.columns])]
+    total = 0.0
+    for sub, names in pools:
+        if not is_optimizer_method(sub.method) or not names:
+            continue
+        index = data.close.loc[sub.start : sub.end].index
+        solves = len(rebalance_dates(index, sub.rebalance)) if len(index) else 0
+        per_solve = SOLVE_SECONDS_AT_100.get(sub.method, 1.1)
+        total += solves * per_solve * (len(names) / 100.0) ** SOLVE_GROWTH
+    return total
+
+
 def _strategy_series(data, rates, fx, cfg: StrategyConfig, names: List[str]):
     """One strategy over one pool of names: build_index_series' five outputs."""
+    if is_optimizer_method(cfg.method) and len(names) > MAX_OPTIMIZER_NAMES:
+        raise ValueError(
+            f"{method_name(cfg.method)} optimizes at most {MAX_OPTIMIZER_NAMES} "
+            f"names; this holds {len(names)}. Pick fewer names, or a passive rule "
+            "such as equal or inverse-volatility weight."
+        )
     close = base_currency_close(data, rates, fx, cfg, names)
     index = close.loc[cfg.start : cfg.end].index
     funding = _funding(rates, fx, cfg, index, 0.0)

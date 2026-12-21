@@ -113,7 +113,7 @@ def render(
             if base_rate is None or foreign_rate is None:
                 st.info(f"No overnight rate loaded for {foreign}, so no carry to show.")
             else:
-                both = pd.concat([base_rate, foreign_rate], axis=1).ffill().dropna()
+                both = pd.concat([base_rate, foreign_rate], axis=1, sort=True).ffill().dropna()
                 carry = cut(both.iloc[:, 0] - both.iloc[:, 1], window)
                 plot(
                     figures.make_indicator_figure(

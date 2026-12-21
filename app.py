@@ -18,7 +18,7 @@ from index_lib.config import (
     universe_tickers,
 )
 from index_lib.datasets import CACHE_MODES
-from index_lib.quality import QualityPolicy, screen as screen_prices
+from index_lib.quality import QualityPolicy
 from index_lib.logging_config import configure_logging
 from index_lib.ui import (
     cache,
@@ -163,7 +163,10 @@ def main() -> None:
         st.error(f"Could not load data: {exc}")
         st.stop()
 
-    data, quality_report = screen_prices(data, side.quality_policy)
+    policy = side.quality_policy
+    data, quality_report = cache.screened(
+        data, (policy.enabled, policy.min_observations, policy.min_coverage), data.vintage
+    )
     if data.close.empty:
         st.error("No instruments pass the price-quality screen. Lower the thresholds in Settings or reload more history.")
         st.stop()
@@ -171,7 +174,12 @@ def main() -> None:
     with side.status_slot:
         settings.render_status(data, rates_data, curve_data, macro_data, fx_data)
         eligible = int(quality_report['Status'].isin(['Eligible', 'Screen disabled']).sum())
-        st.caption(f"Price quality: {eligible}/{len(quality_report)} eligible · {len(quality_report)-eligible} excluded")
+        ticks = int(quality_report["Bad ticks removed"].sum())
+        st.caption(
+            f"Price quality: {eligible}/{len(quality_report)} eligible · "
+            f"{len(quality_report) - eligible} excluded"
+            + (f" · {ticks} bad ticks removed" if ticks else "")
+        )
         with st.expander("Price eligibility details"):
             st.dataframe(quality_report, hide_index=True, width="stretch")
 

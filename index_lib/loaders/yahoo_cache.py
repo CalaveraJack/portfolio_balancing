@@ -275,8 +275,12 @@ def load_close_volume_cached(
 
     _write_parquet(close_all, close_path)
     _write_parquet(vol_all, vol_path)
+    # Only tickers with at least one price count as cached; a failed download
+    # can leave an empty column behind.
     _write_meta(
-        meta_path, sorted(set(close_all.columns)), pd.DatetimeIndex(close_all.index)
+        meta_path,
+        [c for c in close_all.columns if close_all[c].notna().any()],
+        pd.DatetimeIndex(close_all.index),
     )
 
     missing_meta = [t for t in tickers_list if t not in ticker_meta.index]
