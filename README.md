@@ -1,3 +1,5 @@
+![Strategy Forge](docs/banner.png)
+
 # Strategy Forge
 
 A Streamlit research terminal for building **multi-asset portfolios** and
